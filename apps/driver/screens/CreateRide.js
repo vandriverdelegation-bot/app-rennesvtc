@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, TextInput, TouchableOpacity, View, ScrollView, ActivityIndicator } from 'react-native';
-import { theme, computeTrajetSimplePrice, applyEventSurcharge, themedStyles } from '@app-rennesvtc/shared';
+import { theme, computeTrajetSimplePrice, applyEventSurcharge, themedStyles, detectTransport, TRANSPORT_LABELS } from '@app-rennesvtc/shared';
 import { supabase } from '../lib/supabase';
 import { getDistanceKm } from '../lib/directions';
 import AddressAutocomplete from './AddressAutocomplete';
@@ -58,6 +58,7 @@ export default function CreateRide({ session, vehicleCategory, categories = [], 
   const [errorMsg, setErrorMsg] = useState('');
   const [luggageCount, setLuggageCount] = useState('0');
   const [childAges, setChildAges] = useState('');
+  const [transportNumber, setTransportNumber] = useState(''); // numero de vol ou de train (depart = aeroport ou gare)
   const [assignTo, setAssignTo] = useState('self'); // 'self' | 'all' | id d'un collegue
   const [colleagues, setColleagues] = useState([]);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -219,6 +220,7 @@ export default function CreateRide({ session, vehicleCategory, categories = [], 
           childSeats,
           boosterSeats,
           childAges,
+          transportNumber: detectTransport(pickup.address) ? transportNumber.trim() : '',
           assignTo,
           vehicleCategory: ownCategory,
           serviceType,
@@ -270,6 +272,16 @@ export default function CreateRide({ session, vehicleCategory, categories = [], 
 
       <Text style={styles.label}>Depart</Text>
       <AddressAutocomplete placeholder="Adresse de depart" onSelect={setPickup} />
+      {detectTransport(pickup?.address) ? (
+        <TextInput
+          style={styles.transportInput}
+          value={transportNumber}
+          onChangeText={setTransportNumber}
+          autoCapitalize="characters"
+          placeholder={`${TRANSPORT_LABELS[detectTransport(pickup.address)].field} (facultatif), ex : ${TRANSPORT_LABELS[detectTransport(pickup.address)].example}`}
+          placeholderTextColor={theme.colors.textMuted}
+        />
+      ) : null}
 
       {stops.map((stop, i) => (
         <View key={i} style={styles.row}>
@@ -439,6 +451,7 @@ export default function CreateRide({ session, vehicleCategory, categories = [], 
 }
 
 const styles = themedStyles(() => ({
+  transportInput: { borderWidth: 1, borderColor: theme.colors.inputBorder, backgroundColor: theme.colors.input, color: theme.colors.text, borderRadius: theme.radius, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16 },
   suggestRow: { backgroundColor: theme.colors.card, borderColor: theme.colors.accent, borderWidth: 1, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 14 },
   suggestName: { color: theme.colors.text, fontWeight: '700', fontSize: 15 },
   suggestDetail: { color: theme.colors.textMuted, fontSize: 13, marginTop: 2 },

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View, ActivityIndicator, TextInput, ScrollView, Image, BackHandler, Alert, Platform, StatusBar, useWindowDimensions } from 'react-native';
+import { StyleSheet, TouchableOpacity, View, ActivityIndicator, ScrollView, Image, BackHandler, Platform, StatusBar, useWindowDimensions } from 'react-native';
+import { Text, TextInput, Alert } from '@app-rennesvtc/shared/i18n';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, BackHandler, Linking, ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, ActivityIndicator, BackHandler, Linking, ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
 import { registerPushToken, theme, themedStyles, ThemeSwitch } from '@app-rennesvtc/shared';
 import { supabase } from '../lib/supabase';
 import DriverSettings from './DriverSettings';
@@ -291,7 +291,15 @@ export default function DriverMenu({ session, onClose, themePref, onThemePref })
     return () => sub.remove();
   }, [view]);
 
-  async function handleLogout() {
+  // Confirmation avant de se deconnecter (evite une deconnexion par erreur).
+  function handleLogout() {
+    Alert.alert('Se déconnecter ?', 'Vous ne recevrez plus les nouvelles courses sur ce téléphone.', [
+      { text: 'Annuler', style: 'cancel' },
+      { text: 'Se déconnecter', style: 'destructive', onPress: doLogout },
+    ]);
+  }
+
+  async function doLogout() {
     setLoggingOut(true);
     // Un chauffeur deconnecte ne doit plus apparaitre "en ligne" pour l'admin.
     await supabase.from('profiles').update({ online_status: false }).eq('id', session.user.id);

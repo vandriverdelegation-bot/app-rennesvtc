@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Image, Linking, Platform, ScrollView, StatusBar, Text, TouchableOpacity, View } from 'react-native';
+import { Image, Linking, Platform, ScrollView, StatusBar, TouchableOpacity, View } from 'react-native';
+import { Text } from '@app-rennesvtc/shared/i18n';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { theme, whatsappUrl, themedStyles } from '@app-rennesvtc/shared';
 import { COMPANY_PHONE, crowKm, cityMinutes, km1, shortDay, timeOf } from '../lib/format';

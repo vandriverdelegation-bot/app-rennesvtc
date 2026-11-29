@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { Linking, StyleSheet, Text, TextInput, TouchableOpacity, View, ScrollView, ActivityIndicator, KeyboardAvoidingView, Platform } from 'react-native';
+import { Linking, StyleSheet, TouchableOpacity, View, ScrollView, ActivityIndicator, KeyboardAvoidingView, Platform } from 'react-native';
+import { Text, TextInput } from '@app-rennesvtc/shared/i18n';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
 import { registerPushToken, fetchAppSettings, theme, themedStyles, useThemeMode, LaunchScreen, useLaunchDelay } from '@app-rennesvtc/shared';
@@ -8,6 +9,8 @@ import { supabase } from './lib/supabase';
 import ClientHome from './screens/ClientHome';
 import ClientMenu from './screens/ClientMenu';
 import BottomNav from './screens/BottomNav';
+import { useLanguage, LanguageSwitch } from '@app-rennesvtc/shared/i18n';
+import Tutorial from './screens/Tutorial';
 import { Icon } from './icons';
 
 // Accentue le dernier mot du nom de l'app (ex: "Rennes VTC" -> "Rennes" + "VTC" en accent).
@@ -44,6 +47,8 @@ const FONT_FILES = {
 
 function AppContent() {
   const { pref: themePref, mode: themeMode, choose: setThemePref, loaded: themeLoaded } = useThemeMode();
+  const { lang, choose: setLang, loaded: langLoaded } = useLanguage();
+  const [tutorialReplay, setTutorialReplay] = useState(0);
   const [fontsLoaded, fontError] = useFonts(FONT_FILES);
   const launchDone = useLaunchDelay();
   const [session, setSession] = useState(null);
@@ -162,13 +167,13 @@ function AppContent() {
     setFocus({ to: 'top', n: Date.now() });
   }
 
-  if (checkingSession || !themeLoaded || !launchDone || (!fontsLoaded && !fontError)) {
+  if (checkingSession || !themeLoaded || !launchDone || (!fontsLoaded && !fontError) || !langLoaded) {
     return <LaunchScreen source={require('./assets/splash-ouverture.jpg')} />;
   }
 
   if (session && needPhone) {
     return (
-      <SafeAreaView key={themeMode} style={styles.loginSafe}>
+      <SafeAreaView key={themeMode + lang} style={styles.loginSafe}>
         <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
           <Text style={styles.title}>Derniere etape</Text>
           <Text style={styles.link}>Votre chauffeur a besoin de votre numero pour vous joindre.</Text>
@@ -184,12 +189,13 @@ function AppContent() {
 
   if (session) {
     return (
-      <SafeAreaView key={themeMode} style={styles.sessionContainer} edges={booking ? ['bottom', 'left', 'right'] : tab === 'home' ? ['left', 'right'] : ['top', 'left', 'right']}>
+      <SafeAreaView key={themeMode + lang} style={styles.sessionContainer} edges={booking ? ['bottom', 'left', 'right'] : tab === 'home' ? ['left', 'right'] : ['top', 'left', 'right']}>
         {tab === 'account' ? (
-          <ClientMenu key={menuView} session={session} initialView={menuView} onClose={() => setTab('home')} themePref={themePref} onThemePref={setThemePref} />
+          <ClientMenu key={menuView} session={session} initialView={menuView} onClose={() => setTab('home')} themePref={themePref} onThemePref={setThemePref} lang={lang} onLang={setLang} onTutorial={() => setTutorialReplay((n) => n + 1)} />
         ) : (
           <ClientHome session={session} appName={appName} page={tab} onOpenCourses={() => navigate('courses')} onViewChange={(v) => setBooking(v === 'book')} onOpenAccount={() => openAccount('menu')} onOpenNotifications={() => openAccount('notifications')} focus={focus} />
         )}
+        <Tutorial replay={tutorialReplay} />
         {tab === 'account' || !booking ? <BottomNav active={tab === 'account' ? (menuView === 'notifications' ? 'notifications' : 'account') : tab} onPress={navigate} /> : null}
         <StatusBar style={themeMode === 'light' ? 'dark' : 'light'} />
       </SafeAreaView>
@@ -197,7 +203,7 @@ function AppContent() {
   }
 
   return (
-    <SafeAreaView key={themeMode} style={styles.loginSafe}>
+    <SafeAreaView key={themeMode + lang} style={styles.loginSafe}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
           <View style={styles.logoRow}>
@@ -251,6 +257,7 @@ function AppContent() {
               {mode === 'login' ? 'Pas encore de compte ? Inscrivez-vous' : 'Deja un compte ? Connectez-vous'}
             </Text>
           </TouchableOpacity>
+          <LanguageSwitch value={lang} onChange={setLang} color={theme.colors.textMuted} accent={theme.colors.accent} />
         </ScrollView>
       </KeyboardAvoidingView>
       <StatusBar style={mode === 'light' ? 'dark' : 'light'} />

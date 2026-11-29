@@ -16,7 +16,14 @@ const { registerClients, saveClient } = require('./clients');
 const { registerNavettes } = require('./navettes');
 const { registerExport } = require('./exportReservations');
 const { clientIp, safeEqual, limit, securityHeaders, corsOptions, catchAsyncErrors } = require('./security');
-const { registerAgendaTransport } = require('./agendaTransport');
+const { registerAgendaTransport, normalizeTransport } = require('./agendaTransport');
+const { detectTransport } = require('../../packages/shared/transportAgenda');
+
+// Numero de vol / train saisi avec la reservation : retenu seulement si le depart est un aeroport ou une gare.
+const transportOf = (pickupAddress, number) => {
+  const type = detectTransport(pickupAddress);
+  return normalizeTransport(type, type ? number : '');
+};
 const { registerAvisCourse } = require('./avisCourse');
 const { registerGoogleAgenda, syncAll: syncGoogleAgenda, syncSoon: syncGoogleAgendaSoon } = require('./googleAgenda');
 const { buildRideMail } = require('./mailTemplate');
@@ -728,6 +735,8 @@ app.post('/driver/rides', requireRideCreator, async (req, res) => {
   }
   const mad = b.serviceType === 'mise_a_disposition';
   const hours = parseFloat(b.durationHours);
+  const transport = transportOf(b.pickup.address, b.transportNumber);
+  if (!transport.ok) return res.status(400).json({ error: transport.error });
   if (mad && !(hours > 0)) return res.status(400).json({ error: 'Duree de mise a disposition invalide' });
 
   const own = req.driverProfile.vehicle_categories ?? [req.driverProfile.vehicle_category];
@@ -753,6 +762,8 @@ app.post('/driver/rides', requireRideCreator, async (req, res) => {
     .insert({
       client_id: null,
       client_name: b.clientName,
+      transport_type: transport.type,
+      transport_number: transport.number,
       client_phone: b.clientPhone,
       client_email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(b.clientEmail ?? '').trim()) ? b.clientEmail.trim() : null,
       pickup_address: b.pickup.address, pickup_lat: b.pickup.lat, pickup_lng: b.pickup.lng,
@@ -1465,6 +1476,8 @@ app.post('/public/book', bookLimit, bookDayLimit, bookEmailLimit, async (req, re
   const { clientName, clientPhone, clientEmail, vehicleCategory, pickup, dropoff, scheduledAt, roundTrip, returnAt, paymentMethod, price, passengerCount, luggageCount, childSeats, boosterSeats, childAges, serviceType, durationHours, acceptedTerms } = req.body;
   if (!acceptedTerms) return res.status(400).json({ error: 'Veuillez accepter les CGV et CGU.' });
   const isMad = serviceType === 'mise_a_disposition';
+  const transport = transportOf(pickup?.address, req.body.transportNumber);
+  if (!transport.ok) return res.status(400).json({ error: transport.error });
   if (isMad && !(parseFloat(durationHours) > 0)) return res.status(400).json({ error: 'Indiquez la durée de la mise à disposition.' });
   if (!clientName || !clientPhone || !vehicleCategory || !pickup?.address || !dropoff?.address || !paymentMethod || price == null) {
     return res.status(400).json({ error: 'Champs manquants' });
@@ -1519,6 +1532,8 @@ app.post('/public/book', bookLimit, bookDayLimit, bookEmailLimit, async (req, re
       duration_hours: isMad ? parseFloat(durationHours) : null,
       price: serverPrice,
       created_by: 'web',
+      transport_type: transport.type,
+      transport_number: transport.number,
       scheduled_at: scheduledAt || null,
       status: 'pending',
     })

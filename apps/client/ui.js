@@ -1,4 +1,5 @@
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Text } from '@app-rennesvtc/shared/i18n';
 import { theme, themedStyles } from '@app-rennesvtc/shared';
 
 const c = theme.colors;

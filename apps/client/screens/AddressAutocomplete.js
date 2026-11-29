@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { View, TextInput, TouchableOpacity, Text, StyleSheet } from 'react-native';
+import { View, TouchableOpacity, StyleSheet } from 'react-native';
+import { TextInput, Text } from '@app-rennesvtc/shared/i18n';
 import { theme, themedStyles } from '@app-rennesvtc/shared';
 import { autocompleteAddress, getPlaceLocation } from '../lib/places';
 import { Icon } from '../icons';

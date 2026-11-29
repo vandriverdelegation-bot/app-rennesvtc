@@ -180,6 +180,10 @@
             <input id="pickup-input" placeholder="Adresse de prise en charge" data-i18n-ph="pickup_ph" autocomplete="off" />
             <div class="suggestions" id="pickup-suggestions" style="display:none"></div>
           </div>
+          <div class="field" id="transport-row" style="display:none">
+            <label for="transport-number" id="transport-label">Numéro de vol (facultatif)</label>
+            <input id="transport-number" maxlength="20" autocomplete="off" />
+          </div>
           <div class="field">
             <label for="dropoff-input" id="dropoff-label">Destination</label>
             <input id="dropoff-input" placeholder="Adresse de destination" data-i18n-ph="dest_ph" autocomplete="off" />
@@ -456,9 +460,25 @@ function renderSummary() {
 }
 renderSummary();
 
+// Meme regle que les applis : depart = aeroport (vol) ou gare (train).
+function transportKind() {
+  const a = (typeof pickup !== 'undefined' && pickup && pickup.address) || '';
+  if (/a[ée]roport|airport|a[ée]rogare/i.test(a)) return 'vol';
+  if (/\bgare\b|train station|railway station/i.test(a) && !/routi[eè]re|bus station/i.test(a)) return 'train';
+  return null;
+}
+function syncTransport() {
+  const kind = transportKind();
+  document.getElementById('transport-row').style.display = kind ? '' : 'none';
+  if (!kind) return;
+  document.getElementById('transport-label').textContent = t(kind === 'vol' ? 'flight_no' : 'train_no');
+  document.getElementById('transport-number').placeholder = kind === 'vol' ? 'AF1234' : '8601';
+}
+
 let priceSeq = 0;
 async function updatePrice() {
   renderSummary();
+  syncTransport();
   const priceEl = document.getElementById('price-display');
   const duration = parseFloat(document.getElementById('duration').value);
   if (!vehicleCategory || (isMad() ? !duration : !pickup || !dropoff)) { priceEl.innerHTML = '<p class="price-sub">' + t('price_hint') + '</p>'; price = null; return; }
@@ -518,6 +538,7 @@ document.getElementById('submit-btn').addEventListener('click', async () => {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       clientName, clientPhone, clientEmail: clientEmail || null,
+      transportNumber: transportKind() ? document.getElementById('transport-number').value.trim() : '',
       serviceType: service, durationHours: isMad() ? durationHours : null, acceptedTerms: true,
       vehicleCategory, pickup, dropoff, roundTrip: isMad() ? false : roundTrip, paymentMethod, price, ...seatsPayload(),
       scheduledAt: date && time ? new Date(`${date}T${time}`).toISOString() : null,

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Text, TextInput } from '@app-rennesvtc/shared/i18n';
 import { theme, themedStyles } from '@app-rennesvtc/shared';
 
 const LABELS = { client: 'Client', chauffeur: 'Chauffeur', donneur_ordre: "Donneur d'ordre" };

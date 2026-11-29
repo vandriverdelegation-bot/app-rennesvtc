@@ -1,5 +1,6 @@
 import { theme, themedStyles } from '@app-rennesvtc/shared';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Text } from '@app-rennesvtc/shared/i18n';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../icons';
 import { FONT } from '../ui';

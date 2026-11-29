@@ -50,6 +50,7 @@ function AppContent() {
   const [appName, setAppName] = useState('RENNES VTC');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false); // oeil : afficher le mot de passe saisi
   const [errorMsg, setErrorMsg] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [tab, setTab] = useState('courses'); // courses | map | calendar | messages | profile
@@ -173,14 +174,20 @@ function AppContent() {
         value={email}
         onChangeText={setEmail}
       />
-      <TextInput
-        style={styles.input}
-        placeholder="Mot de passe"
-        placeholderTextColor={theme.colors.textMuted}
-        secureTextEntry
-        value={password}
-        onChangeText={setPassword}
-      />
+      <View>
+        <TextInput
+          style={[styles.input, { paddingRight: 52 }]}
+          placeholder="Mot de passe"
+          placeholderTextColor={theme.colors.textMuted}
+          secureTextEntry={!showPassword}
+          autoCapitalize="none"
+          value={password}
+          onChangeText={setPassword}
+        />
+        <TouchableOpacity style={styles.eye} onPress={() => setShowPassword((v) => !v)} accessibilityRole="button" accessibilityLabel={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}>
+          <Icon name={showPassword ? 'eyeoff' : 'eye'} color="m" size={22} />
+        </TouchableOpacity>
+      </View>
       {errorMsg ? <Text style={styles.error}>{errorMsg}</Text> : null}
       <TouchableOpacity style={styles.button} onPress={handleLogin} disabled={submitting}>
         <Text style={styles.buttonText}>{submitting ? '...' : 'Se connecter'}</Text>
@@ -242,6 +249,7 @@ const styles = themedStyles(() => ({
   },
   logo: { fontSize: 24, fontWeight: '800', color: theme.colors.text, letterSpacing: 1, marginBottom: 24 },
   title: { fontSize: 18, fontWeight: '600', marginBottom: 4, color: theme.colors.text },
+  eye: { position: 'absolute', right: 6, top: 0, bottom: 0, width: 44, alignItems: 'center', justifyContent: 'center' },
   input: {
     width: '100%',
     borderWidth: 1,

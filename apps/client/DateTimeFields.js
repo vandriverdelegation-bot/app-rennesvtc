@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Text, getLang } from '@app-rennesvtc/shared/i18n';
 import { theme, themedStyles } from '@app-rennesvtc/shared';
 import { Icon } from './icons';
 
@@ -7,6 +8,7 @@ import { Icon } from './icons';
 // des anciens champs texte : 'JJ/MM/AAAA' et 'HH:MM'.
 const MONTHS = ['Janvier', 'Fevrier', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Aout', 'Septembre', 'Octobre', 'Novembre', 'Decembre'];
 const DAYS = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
+const DAYS_EN = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 const pad = (n) => String(n).padStart(2, '0');
 
 function Field({ value, placeholder, onPress, style, icon }) {
@@ -55,7 +57,7 @@ export function DateField({ value, onChange, placeholder = 'Choisir la date', st
           <TouchableOpacity onPress={() => shift(1)} style={styles.nav}><Text style={styles.navText}>›</Text></TouchableOpacity>
         </View>
         <View style={styles.grid}>
-          {DAYS.map((l, i) => <Text key={i} style={[styles.cell, styles.weekday]}>{l}</Text>)}
+          {(getLang() === 'en' ? DAYS_EN : DAYS).map((l, i) => <Text key={i} style={[styles.cell, styles.weekday]}>{l}</Text>)}
           {cells.map((day, i) => {
             if (!day) return <View key={i} style={styles.cell} />;
             const past = new Date(view.getFullYear(), view.getMonth(), day) < today;

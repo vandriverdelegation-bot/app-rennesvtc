@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Alert, Linking, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Linking, Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Alert, Text, TextInput } from '@app-rennesvtc/shared/i18n';
 import { theme, whatsappUrl, themedStyles, agendaUrl, detectTransport, TRANSPORT_LABELS } from '@app-rennesvtc/shared';
 import { supabase } from '../lib/supabase';
 import { COMPANY_PHONE, euro, longDay, plural, relativeWhen, timeOf } from '../lib/format';

@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Alert, Image, Linking, Platform, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import { Image, Linking, Platform, ScrollView, StatusBar, StyleSheet, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import { Alert, Text } from '@app-rennesvtc/shared/i18n';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { theme, whatsappUrl, themedStyles } from '@app-rennesvtc/shared';
 import { COMPANY_PHONE, euro, shortDay, timeOf } from '../lib/format';

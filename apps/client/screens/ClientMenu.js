@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, BackHandler, ScrollView, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, BackHandler, ScrollView, StyleSheet, Switch, TouchableOpacity, View } from 'react-native';
+import { Alert, Text, TextInput, locale, LanguageSwitch } from '@app-rennesvtc/shared/i18n';
 import { registerPushToken, theme, themedStyles, ThemeSwitch } from '@app-rennesvtc/shared';
 import { supabase } from '../lib/supabase';
 import { Btn, Card } from '../ui';
@@ -16,7 +17,7 @@ const VEHICLE_LABELS = { confort: 'Confort', affaires: 'Affaires', van: 'Van' };
 
 function formatDate(ride) {
   const d = new Date(ride.scheduled_at ?? ride.created_at);
-  return d.toLocaleDateString('fr-FR') + ' ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  return d.toLocaleDateString(locale()) + ' ' + d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
 }
 
 function BackLink({ onPress }) {
@@ -154,7 +155,7 @@ function NotificationsView({ session, onBack }) {
   );
 }
 
-export default function ClientMenu({ session, onClose, initialView = 'menu', themePref, onThemePref }) {
+export default function ClientMenu({ session, onClose, initialView = 'menu', themePref, onThemePref, lang, onLang, onTutorial }) {
   const [view, setView] = useState(initialView);
   const [profile, setProfile] = useState(null);
   const [loggingOut, setLoggingOut] = useState(false);
@@ -222,6 +223,9 @@ export default function ClientMenu({ session, onClose, initialView = 'menu', the
       <MenuItem label="Mes courses" hint="Historique de mes reservations" onPress={() => setView('history')} />
       <MenuItem label="Notifications" hint="Suivi de ma course" onPress={() => setView('notifications')} />
       <ThemeSwitch value={themePref} onChange={onThemePref} />
+      <Text style={styles.muted}>Langue</Text>
+      <LanguageSwitch value={lang} onChange={onLang} color={theme.colors.textMuted} accent={theme.colors.accent} />
+      <MenuItem label="Revoir le guide" hint="" onPress={onTutorial} />
       <TouchableOpacity style={styles.logout} onPress={handleLogout} disabled={loggingOut}>
         <Text style={styles.logoutText}>{loggingOut ? 'Deconnexion...' : 'Se deconnecter'}</Text>
       </TouchableOpacity>

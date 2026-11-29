@@ -85,7 +85,8 @@ function useThemeMode() {
 // Interrupteur « Mode clair » des menus (desactive = mode sombre).
 function ThemeSwitch({ value, onChange }) {
   const React = require('react');
-  const { View, Text, Switch } = require('react-native');
+  const { View, Switch } = require('react-native');
+  const { Text } = require('./i18n'); // traduit dans l'appli client, francais ailleurs
   const c = theme.colors;
   const h = React.createElement;
   return h(View, { style: { flexDirection: 'row', alignItems: 'center', backgroundColor: c.card, borderWidth: 1, borderColor: c.cardBorder, borderRadius: 18, padding: 16 } },

@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Linking, Modal, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { Linking, Modal, ScrollView, TouchableOpacity, View } from 'react-native';
+import { Text } from '@app-rennesvtc/shared/i18n';
 import { theme, whatsappUrl, themedStyles } from '@app-rennesvtc/shared';
 import { COMPANY_PHONE, crowKm, euro, km1 } from '../lib/format';
 import { Icon } from '../icons';
