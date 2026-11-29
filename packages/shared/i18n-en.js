@@ -46,7 +46,6 @@ const EXACT = {
   'Consulter mon historique': 'My ride history',
   'Suivre ma course en temps réel': 'Track my ride live',
   'Contactez-nous': 'Contact us',
-  'Administration Rennes VTC': 'Rennes VTC administration',
   // Commande
   "En attente d'un chauffeur...": 'Waiting for a driver...',
   'Un chauffeur a accepte votre course': 'A driver has accepted your ride',

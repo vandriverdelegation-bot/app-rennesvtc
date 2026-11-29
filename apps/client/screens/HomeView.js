@@ -89,7 +89,7 @@ function MenuCard({ icon, title, sub, onPress, main, dim }) {
 }
 
 // Accueil client : photo, logo, bonjour, puis Reserver / Mes courses / Suivi de ma course / Aide. La page « Mes courses » (a venir / passees) est une page a part.
-export default function HomeView({ session, appName, firstName, fullName, isAdmin, initials, rides, history, page = 'home', onOpenCourses, onBook, onShortcut, onChanged, onOpenAccount, onOpenNotifications, focus }) {
+export default function HomeView({ session, appName, firstName, fullName, initials, rides, history, page = 'home', onOpenCourses, onBook, onShortcut, onChanged, onOpenAccount, onOpenNotifications, focus }) {
   const [tab, setTab] = useState('upcoming');
   const [rateDismissed, setRateDismissed] = useState([]); // courses dont le client a ferme l'ecran de fin
   const [tracking, setTracking] = useState(false);
@@ -211,7 +211,6 @@ export default function HomeView({ session, appName, firstName, fullName, isAdmi
           <MenuCard icon="history" title="Mes courses" sub="Consulter mon historique" onPress={onOpenCourses} />
           <MenuCard icon="pin" title="Suivi de ma course" sub="Suivre ma course en temps réel" onPress={openTracking} />
           <MenuCard icon="headset" title="Besoin d'aide ?" sub="Contactez-nous" onPress={askHelp} />
-          {isAdmin ? <MenuCard icon="user" title="Back-office" sub="Administration Rennes VTC" onPress={() => Linking.openURL(`${process.env.EXPO_PUBLIC_BACKEND_URL}/admin/`)} /> : null}
         </View>
       </ScrollView>
       {endScreen}
