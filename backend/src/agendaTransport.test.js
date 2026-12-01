@@ -24,7 +24,7 @@ test('fichier agenda : dates UTC, lignes pliees, pas de client pour le client', 
 });
 
 test('page de suivi : vol redirige, train copie le numero, rien sans numero', () => {
-  assert.match(transportPage({ transport_type: 'vol', transport_number: 'AF1234' }), /flightaware\.com\/live\/flight\/AF1234/);
+  assert.match(transportPage({ transport_type: 'vol', transport_number: 'AF1234' }), /location\.replace\("https:\/\/www\.flightradar24\.com\/data\/flights\/af1234"\)/);
   const t = transportPage({ transport_type: 'train', transport_number: 'TGV 8601', pickup_address: '<b>x</b>' });
   assert.match(t, /sncf-connect\.com/); assert.match(t, /8601/); assert.ok(!t.includes('<b>x</b>'));
   assert.match(transportPage({}), /Aucun numéro/);

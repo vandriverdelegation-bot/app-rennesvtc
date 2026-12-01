@@ -147,14 +147,14 @@ function transportPage(ride, train = null) {
       document.getElementById('go').addEventListener('click',function(){try{navigator.clipboard.writeText(n);}catch(e){}});})();</script>`);
   }
   const id = ride.transport_number;
-  const fa = `https://www.flightaware.com/live/flight/${encodeURIComponent(id)}`;
+  const fr24 = `https://www.flightradar24.com/data/flights/${encodeURIComponent(id.toLowerCase())}`;
   return pageShell(`
     <small>Vol du client</small><h1>${esc(id)}</h1>${when}
     <p id="msg">Ouverture du suivi en direct…</p>
-    <a class="btn" href="${fa}">Suivre le vol en direct</a>
-    <a class="btn alt" href="https://www.flightradar24.com/data/flights/${encodeURIComponent(id.toLowerCase())}">Flightradar24</a>
+    <a class="btn" href="${fr24}">Suivre le vol sur Flightradar24</a>
+    <a class="btn alt" href="https://www.flightaware.com/live/flight/${encodeURIComponent(id)}">FlightAware</a>
     <a class="btn alt" href="https://www.google.com/search?q=${encodeURIComponent('vol ' + id)}">Statut du vol (Google)</a>
-    <script>if(!location.search.includes('stay')){setTimeout(function(){location.replace(${JSON.stringify(fa)});},700);}</script>`, '');
+    <script>if(!location.search.includes('stay')){setTimeout(function(){location.replace(${JSON.stringify(fr24)});},700);}</script>`, '');
 }
 
 function registerAgendaTransport(app, requireSupabaseUser) {
