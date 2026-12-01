@@ -135,7 +135,7 @@ const styles = themedStyles(() => ({
   stat: { flex: 1, alignItems: 'center' },
   statValue: { color: '#141714', fontSize: 18, fontFamily: FONT.title },
   statLabel: { color: '#6A716A', fontSize: 13, fontFamily: FONT.body },
-  rate: { alignSelf: 'stretch', borderRadius: 22, backgroundColor: '#C6EDAD', padding: 16, gap: 10, alignItems: 'center' },
+  rate: { alignSelf: 'stretch', borderRadius: 22, backgroundColor: '#BBF7D0', padding: 16, gap: 10, alignItems: 'center' },
   rateTitle: { color: '#12281A', fontSize: 17, fontFamily: FONT.title, textAlign: 'center' },
   rateText: { color: '#2C4A33', fontSize: 14, textAlign: 'center', fontFamily: FONT.medium },
   row: { flexDirection: 'row', gap: 10 },

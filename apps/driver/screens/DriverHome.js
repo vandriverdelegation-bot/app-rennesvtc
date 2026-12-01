@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { Image, StyleSheet, Text, TouchableOpacity, View, FlatList, ActivityIndicator, Linking, ScrollView, BackHandler, TextInput, Platform, Alert } from 'react-native';
 import * as Location from 'expo-location';
-import { theme, whatsappUrl, themedStyles, agendaUrl, transportUrl, TRANSPORT_LABELS } from '@app-rennesvtc/shared';
+import { theme, whatsappUrl, themedStyles, agendaUrl, transportUrl, TRANSPORT_LABELS, chooseVehicle, byDate } from '@app-rennesvtc/shared';
 import { supabase } from '../lib/supabase';
 import DriverSettings from './DriverSettings';
 import CreateRide from './CreateRide';
 import RideMiniMap from './RideMiniMap';
 import RideCalendar, { dayKey } from './RideCalendar';
+import RideNotes from './RideNotes';
 import RideChat from './RideChat';
 import WelcomeTablet from './WelcomeTablet';
 import OfferBanner from './OfferBanner';
@@ -46,18 +47,19 @@ function formatRideDateTime(scheduledAt) {
   return d.toLocaleDateString('fr-FR') + ' a ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
 }
 
-export default function DriverHome({ session, view = 'courses', onHeader }) {
+export default function DriverHome({ session, view = 'courses', onHeader, unread }) {
   const [welcomeFor, setWelcomeFor] = useState(null);
   return (
     <>
-      <DriverHomeInner session={session} view={view} onHeader={onHeader} setWelcomeFor={setWelcomeFor} />
+      <DriverHomeInner session={session} view={view} onHeader={onHeader} setWelcomeFor={setWelcomeFor} unread={unread} />
       {welcomeFor ? <WelcomeTablet rideId={welcomeFor} token={session.access_token} onClose={() => setWelcomeFor(null)} /> : null}
     </>
   );
 }
 
-function DriverHomeInner({ session, view, onHeader, setWelcomeFor }) {
+function DriverHomeInner({ session, view, onHeader, setWelcomeFor, unread }) {
   const [vehicleCategory, setVehicleCategory] = useState(undefined); // undefined = chargement initial
+  const [myVehicles, setMyVehicles] = useState([]); // vehicules affectes a ce chauffeur
   const [permissions, setPermissions] = useState({ can_create_rides: false, is_owner: false });
   const [onlineStatus, setOnlineStatus] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
@@ -82,6 +84,8 @@ function DriverHomeInner({ session, view, onHeader, setWelcomeFor }) {
   const [showUpcoming, setShowUpcoming] = useState(false); // pendant une course : afficher mes reservations a venir
   const [chatFor, setChatFor] = useState(null); // onglet Messages : course dont la conversation est ouverte
   const [doneRide, setDoneRide] = useState(null); // course qui vient d'etre terminee (ecran de fin)
+  const openChatUnread = unread?.parCourse[chatFor] ?? 0;
+  useEffect(() => { if (view === 'messages' && chatFor && openChatUnread) unread.markSeen(chatFor); }, [view, chatFor, openChatUnread]);
   const selectedRef = useRef(null); // course ouverte depuis « Mes reservations » (lue par refresh, qui tourne dans un intervalle)
   const openRide = (id) => { selectedRef.current = id; refresh(); };
 
@@ -139,6 +143,12 @@ function DriverHomeInner({ session, view, onHeader, setWelcomeFor }) {
 
   useEffect(() => {
     fetchProfile();
+    supabase
+      .from('vehicles')
+      .select('display_name, vehicle_category, active, photo_url')
+      .eq('driver_id', session.user.id)
+      .order('created_at', { ascending: true })
+      .then(({ data }) => setMyVehicles(data ?? []));
   }, []);
 
   // Tant que le chauffeur est en ligne, transmet periodiquement sa position
@@ -477,9 +487,24 @@ function DriverHomeInner({ session, view, onHeader, setWelcomeFor }) {
                   <Text style={styles.mutedSmall}>Les courses que vous acceptez pour plus tard apparaissent ici.</Text>
                 </Card>
               ) : (
-                myRides
-                  .filter(dayMatch)
-                  .map((item) => (
+                byDate([...myRides, ...sharedRides.map((r) => ({ ...r, shared: true }))].filter(dayMatch)).map((item) => (item.shared ? (
+                <Card key={item.id}>
+                  <Pill highlight>Mission partagée : le chauffeur principal gère les étapes</Pill>
+                  <RideHeader when={formatRideDateTime(item.scheduled_at)} price={item.price} />
+                  <View style={styles.pillRow}>
+                    {item.leg ? <Pill highlight>{LEG_LABELS[item.leg]}</Pill> : null}
+                    <Pill>{SERVICE_LABELS[item.service_type]}</Pill>
+                    <Pill icon="users">{item.passenger_count ?? 1}</Pill>
+                    <Pill icon="card">{PAYMENT_LABELS[item.payment_method]}</Pill>
+                  </View>
+                  <RouteBlock pickup={item.pickup_address} dropoff={item.dropoff_address} />
+                  <AgendaLink ride={item} />
+                  <FollowTransport ride={item} />
+                  <RideNotes session={session} rideId={item.id} />
+                  <Btn title="Tablette d'accueil" variant="secondary" onPress={() => setWelcomeFor(item.id)} />
+                  <Btn title="Bon de commande" variant="secondary" onPress={() => Linking.openURL(`${process.env.EXPO_PUBLIC_BACKEND_URL}/driver/bon-commande/${item.id}?token=${session.access_token}`)} />
+                </Card>
+                ) : (
                     <Card key={item.id}>
                       <RideHeader when={formatRideDateTime(item.scheduled_at)} price={item.price} />
                       <View style={styles.pillRow}>
@@ -489,10 +514,11 @@ function DriverHomeInner({ session, view, onHeader, setWelcomeFor }) {
                         <Pill icon="card">{PAYMENT_LABELS[item.payment_method]}</Pill>
                       </View>
                       <RouteBlock pickup={item.pickup_address} dropoff={item.dropoff_address} />
-                      <VehicleBlock category={item.vehicle_category} />
+                      <VehicleBlock vehicles={myVehicles} category={item.vehicle_category} />
                       <AgendaLink ride={item} />
                       <FollowTransport ride={item} />
                       {item.driver_note ? <ClientNote title="Note de Rennes VTC" text={item.driver_note} /> : null}
+                      <RideNotes session={session} rideId={item.id} />
                       {permissions.can_edit_price ? (
                         priceEditing === item.id ? (
                           <View style={{ gap: 8 }}>
@@ -515,25 +541,8 @@ function DriverHomeInner({ session, view, onHeader, setWelcomeFor }) {
                         <Btn title="Bon de commande" variant="secondary" onPress={() => Linking.openURL(`${process.env.EXPO_PUBLIC_BACKEND_URL}/driver/bon-commande/${item.id}?token=${session.access_token}`)} />
                       )}
                     </Card>
-                  ))
+                )))
               )}
-              {sharedRides.filter(dayMatch).map((item) => (
-                <Card key={item.id}>
-                  <Pill highlight>Mission partagée : le chauffeur principal gère les étapes</Pill>
-                  <RideHeader when={formatRideDateTime(item.scheduled_at)} price={item.price} />
-                  <View style={styles.pillRow}>
-                    {item.leg ? <Pill highlight>{LEG_LABELS[item.leg]}</Pill> : null}
-                    <Pill>{SERVICE_LABELS[item.service_type]}</Pill>
-                    <Pill icon="users">{item.passenger_count ?? 1}</Pill>
-                    <Pill icon="card">{PAYMENT_LABELS[item.payment_method]}</Pill>
-                  </View>
-                  <RouteBlock pickup={item.pickup_address} dropoff={item.dropoff_address} />
-                  <AgendaLink ride={item} />
-                  <FollowTransport ride={item} />
-                  <Btn title="Tablette d'accueil" variant="secondary" onPress={() => setWelcomeFor(item.id)} />
-                  <Btn title="Bon de commande" variant="secondary" onPress={() => Linking.openURL(`${process.env.EXPO_PUBLIC_BACKEND_URL}/driver/bon-commande/${item.id}?token=${session.access_token}`)} />
-                </Card>
-              ))}
             </ScrollView>
   );
 
@@ -595,6 +604,7 @@ function DriverHomeInner({ session, view, onHeader, setWelcomeFor }) {
             <Card key={item.id}>
               <RideHeader when={formatRideDateTime(item.scheduled_at)} price={item.price} />
               <RouteBlock pickup={item.pickup_address} dropoff={item.dropoff_address} />
+              {unread?.parCourse[item.id] ? <Pill highlight>{unread.parCourse[item.id] > 1 ? `${unread.parCourse[item.id]} nouveaux messages` : 'Nouveau message'}</Pill> : null}
               <Btn title={chatFor === item.id ? 'Fermer la conversation' : 'Ouvrir la conversation'} variant="secondary" onPress={() => setChatFor(chatFor === item.id ? null : item.id)} />
               {chatFor === item.id ? <RideChat session={session} rideId={item.id} me="chauffeur" /> : null}
             </Card>
@@ -677,6 +687,7 @@ function DriverHomeInner({ session, view, onHeader, setWelcomeFor }) {
           {!seats ? <Text style={styles.mutedSmall}>Aucun siege enfant demande.</Text> : null}
           {activeRide.client_note ? <ClientNote text={activeRide.client_note} /> : null}
           {activeRide.driver_note ? <ClientNote title="Note de Rennes VTC" text={activeRide.driver_note} /> : null}
+          <RideNotes session={session} rideId={activeRide.id} />
         </Card>
 
         <Card>
@@ -795,6 +806,7 @@ function DriverHomeInner({ session, view, onHeader, setWelcomeFor }) {
                 dropoffLng={item.dropoff_lng}
               />
               <FollowTransport ride={item} />
+              <RideNotes session={session} rideId={item.id} />
               {permissions.is_owner && forwardFor === item.id ? (
                   <View style={{ gap: 8 }}>
                     <SectionLabel>Dispatcher la course a</SectionLabel>
@@ -843,23 +855,25 @@ function AgendaLink({ ride }) {
   );
 }
 
-const VEHICLES = {
-  confort: { img: require('../assets/vehicle-confort.jpg'), name: 'Toyota Camry', sub: 'Berline confort' },
-  affaires: { img: require('../assets/vehicle-affaires.jpg'), name: 'Mercedes Classe E', sub: 'Berline haut de gamme' },
-  van: { img: require('../assets/vehicle-van.jpg'), name: 'Mercedes Classe V', sub: 'Van de luxe' },
-};
+// Photos de secours, seulement si le modele correspond (sinon pas d'image plutot qu'une mauvaise).
+const FALLBACK_PHOTOS = [
+  [/camry/i, require('../assets/vehicle-confort.jpg')],
+  [/classes*e/i, require('../assets/vehicle-affaires.jpg')],
+  [/classes*v/i, require('../assets/vehicle-van.jpg')],
+];
 
-// « Vehicule prevu » : photo et nom de la gamme demandee.
-function VehicleBlock({ category }) {
-  const v = VEHICLES[category];
+// « Vehicule prevu » : le vehicule affecte au chauffeur (et non un modele type de la gamme).
+function VehicleBlock({ vehicles, category }) {
+  const v = chooseVehicle(vehicles, category);
   if (!v) return null;
+  const img = v.photo_url ? { uri: v.photo_url } : FALLBACK_PHOTOS.find(([re]) => re.test(v.display_name))?.[1];
   return (
     <View style={styles.vehicleCard}>
-      <Image source={v.img} style={styles.vehicleImg} resizeMode="cover" />
+      {img ? <Image source={img} style={styles.vehicleImg} resizeMode="cover" /> : null}
       <View style={styles.vehicleText}>
         <Text style={styles.vehicleLabel}>Véhicule prévu</Text>
-        <Text style={styles.vehicleName}>{v.name}</Text>
-        <Text style={styles.vehicleSub}>{v.sub}</Text>
+        <Text style={styles.vehicleName}>{v.display_name}</Text>
+        {VEHICLE_LABELS[category] ? <Text style={styles.vehicleSub}>Course {VEHICLE_LABELS[category]}</Text> : null}
       </View>
     </View>
   );
@@ -907,7 +921,7 @@ const styles = themedStyles(() => ({
   dateValue: { color: theme.colors.text, fontSize: 22, fontWeight: '700', marginTop: 2 },
   dateLabel: { color: theme.colors.textMuted, fontSize: 13, fontWeight: '700', letterSpacing: 0.5 },
   rideHeader: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  priceBadge: { borderWidth: 1.5, borderColor: '#2f8f12', backgroundColor: theme.colors.accentSoft, borderRadius: 18, paddingVertical: 10, paddingHorizontal: 16 },
+  priceBadge: { borderWidth: 1.5, borderColor: '#15803D', backgroundColor: theme.colors.accentSoft, borderRadius: 18, paddingVertical: 10, paddingHorizontal: 16 },
   clientName: { color: theme.colors.text, fontSize: 18, fontWeight: '700' },
   mutedSmall: { color: theme.colors.textMuted, fontSize: 13 },
   contactRow: { flexDirection: 'row', gap: 10, marginTop: 4 },

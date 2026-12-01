@@ -571,12 +571,12 @@ export default function ClientHome({ session, appName, page, onOpenCourses, onVi
       )}
 
       {serviceType !== 'devis' && (
-        <SectionCard title="Gamme de véhicule" icon="van">
+        <SectionCard title="Gamme de véhicule" icon="star">
           <VehicleChoice value={vehicleCategory} onChange={setVehicleCategory} photos={vehiclePhotos} />
         </SectionCard>
       )}
 
-      <SectionCard title="Service" icon="settings">
+      <SectionCard title="Service" icon="wheel">
         <View style={styles.serviceRow}>
           {SERVICE_TYPES.map((o) => (
             <TouchableOpacity

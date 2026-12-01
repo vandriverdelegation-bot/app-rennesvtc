@@ -10,7 +10,7 @@ async function registerPushToken(supabase, userId, options = {}) {
     // declenche sinon une erreur (meme dans un try/catch).
     const constantsModule = require('expo-constants');
     const Constants = constantsModule.default ?? constantsModule;
-    if (Constants.appOwnership === 'expo') return 'Indisponible dans Expo Go.';
+    if (require('expo').isRunningInExpoGo()) return 'Indisponible dans Expo Go.';
     const Notifications = require('expo-notifications');
     const Device = require('expo-device');
 

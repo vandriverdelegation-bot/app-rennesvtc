@@ -14,7 +14,7 @@ export default function WelcomeTablet({ rideId, token, onClose }) {
       <View style={styles.root}>
         <StatusBar hidden />
         <View style={styles.stage}>
-          {loading ? <ActivityIndicator color="#5BD42A" style={StyleSheet.absoluteFill} /> : null}
+          {loading ? <ActivityIndicator color="#22C55E" style={StyleSheet.absoluteFill} /> : null}
           <Image
             source={{ uri }}
             onLoadEnd={() => setLoading(false)}
@@ -42,7 +42,7 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#000' },
   stage: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   bar: { flexDirection: 'row', gap: 8, padding: 12, justifyContent: 'center' },
-  btn: { flex: 1, minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: '#5BD42A', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+  btn: { flex: 1, minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: '#22C55E', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
   close: { backgroundColor: '#1A1D1A' },
   btnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 13, textAlign: 'center' },
 });

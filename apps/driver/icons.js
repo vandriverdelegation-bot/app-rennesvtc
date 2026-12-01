@@ -20,6 +20,7 @@ const ICONS = {
   eyeoff: { w: require('./assets/ui/eyeoff_w.png'), g: require('./assets/ui/eyeoff_g.png'), m: require('./assets/ui/eyeoff_m.png'), k: require('./assets/ui/eyeoff_k.png') },
   message: { w: require('./assets/ui/message_w.png'), g: require('./assets/ui/message_g.png'), m: require('./assets/ui/message_m.png'), k: require('./assets/ui/message_k.png') },
   user: { w: require('./assets/ui/user_w.png'), g: require('./assets/ui/user_g.png'), m: require('./assets/ui/user_m.png'), k: require('./assets/ui/user_k.png') },
+  grid: { w: require('./assets/ui/grid_w.png'), g: require('./assets/ui/grid_g.png'), m: require('./assets/ui/grid_m.png'), k: require('./assets/ui/grid_k.png') },
 };
 
 export const ACCEPT_ICON = require('./assets/ui/accept.png');

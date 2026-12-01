@@ -19,6 +19,8 @@ const ICONS = {
   repeat: { w: require('./assets/ui/repeat_w.png'), g: require('./assets/ui/repeat_g.png'), m: require('./assets/ui/repeat_m.png'), k: require('./assets/ui/repeat_k.png') },
   dots: { w: require('./assets/ui/dots_w.png'), g: require('./assets/ui/dots_g.png'), m: require('./assets/ui/dots_m.png'), k: require('./assets/ui/dots_k.png') },
   star: { w: require('./assets/ui/star_w.png'), g: require('./assets/ui/star_g.png'), m: require('./assets/ui/star_m.png'), k: require('./assets/ui/star_k.png') },
+  wheel: { w: require('./assets/ui/wheel_w.png'), g: require('./assets/ui/wheel_g.png'), m: require('./assets/ui/wheel_m.png'), k: require('./assets/ui/wheel_k.png') },
+  calplus: { w: require('./assets/ui/calplus_w.png'), g: require('./assets/ui/calplus_g.png'), m: require('./assets/ui/calplus_m.png'), k: require('./assets/ui/calplus_k.png') },
   settings: { w: require('./assets/ui/settings_w.png'), g: require('./assets/ui/settings_g.png'), m: require('./assets/ui/settings_m.png'), k: require('./assets/ui/settings_k.png') },
   wallet: { w: require('./assets/ui/wallet_w.png'), g: require('./assets/ui/wallet_g.png'), m: require('./assets/ui/wallet_m.png'), k: require('./assets/ui/wallet_k.png') },
   info: { w: require('./assets/ui/info_w.png'), g: require('./assets/ui/info_g.png'), m: require('./assets/ui/info_m.png'), k: require('./assets/ui/info_k.png') },

@@ -207,7 +207,7 @@ export default function HomeView({ session, appName, firstName, fullName, initia
         </View>
 
         <View style={styles.cards}>
-          <MenuCard main icon="van" title="Réserver une course" sub="En quelques clics" onPress={() => onBook()} />
+          <MenuCard main icon="calplus" title="Réserver une course" sub="En quelques clics" onPress={() => onBook()} />
           <MenuCard icon="history" title="Mes courses" sub="Consulter mon historique" onPress={onOpenCourses} />
           <MenuCard icon="pin" title="Suivi de ma course" sub="Suivre ma course en temps réel" onPress={openTracking} />
           <MenuCard icon="headset" title="Besoin d'aide ?" sub="Contactez-nous" onPress={askHelp} />

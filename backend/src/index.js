@@ -18,6 +18,8 @@ const { registerExport } = require('./exportReservations');
 const { clientIp, safeEqual, limit, securityHeaders, corsOptions, catchAsyncErrors } = require('./security');
 const { registerAgendaTransport, normalizeTransport } = require('./agendaTransport');
 const { detectTransport } = require('../../packages/shared/transportAgenda');
+const { chooseVehicle } = require('../../packages/shared/vehicle');
+const { registerDriverExtras } = require('./driverExtras');
 
 // Numero de vol / train saisi avec la reservation : retenu seulement si le depart est un aeroport ou une gare.
 const transportOf = (pickupAddress, number) => {
@@ -32,12 +34,10 @@ const { renderAccueil } = require('./accueil');
 const VEHICLE_LABELS = { confort: 'Confort', affaires: 'Affaires', van: 'Van' };
 const PAYMENT_LABELS = { carte_a_bord: 'CB a bord', especes: 'Especes', compte: 'En compte' };
 
-// Vehicule d'un chauffeur pour une course : celui de la gamme demandee (actif de preference), sinon le premier.
+// Vehicule d'un chauffeur pour une course (regle partagee avec l'appli chauffeur).
 async function pickVehicle(driverId, category) {
   const { data } = await supabaseAdmin.from('vehicles').select('display_name, color, plate, vehicle_category, active, photo_url').eq('driver_id', driverId).order('created_at', { ascending: true });
-  const all = data ?? [];
-  const pool = all.some((v) => v.active) ? all.filter((v) => v.active) : all;
-  return pool.find((v) => v.vehicle_category === category) ?? pool[0] ?? null;
+  return chooseVehicle(data, category);
 }
 
 // Chauffeurs supplementaires d'une mission (prenom, vehicule), pour les e-mails et la page de suivi.
@@ -689,6 +689,7 @@ registerExport(app, requireAdmin);
 registerAgendaTransport(app, requireSupabaseUser);
 registerAvisCourse(app, requireSupabaseUser);
 registerGoogleAgenda(app, requireAdmin);
+registerDriverExtras(app, requireDriver); // requireDriver est une declaration de fonction, deja disponible ici
 
 async function requireDriver(req, res, next) {
   await requireSupabaseUser(req, res, async () => {

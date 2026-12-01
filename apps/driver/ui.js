@@ -3,7 +3,7 @@ import { theme, themedStyles } from '@app-rennesvtc/shared';
 import { ACCEPT_ICON, Icon, PIN_ICON } from './icons';
 
 const c = theme.colors;
-const GREEN_DARK = '#2f8f12';
+const GREEN_DARK = '#15803D';
 
 // Carte sombre ; « glow » lui donne le contour vert lumineux du design.
 export function Card({ children, style, glow }) {
@@ -152,7 +152,7 @@ const styles = themedStyles(() => ({
   routeLabel: { color: c.accent, fontSize: 14, fontWeight: '800', letterSpacing: 0.5 },
   routeAddress: { color: c.text, fontSize: 18, fontWeight: '600', marginTop: 3, lineHeight: 25 },
   btn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', borderRadius: 999, minHeight: 58, paddingVertical: 14, paddingHorizontal: 22, alignSelf: 'stretch' },
-  btnPrimary: { backgroundColor: c.accent, borderWidth: 1, borderColor: '#7BE04A' },
+  btnPrimary: { backgroundColor: c.accent, borderWidth: 1, borderColor: '#4ADE80' },
   btnSecondary: { backgroundColor: 'transparent', borderWidth: 1.5, borderColor: c.textMuted },
   btnWhatsapp: { backgroundColor: '#25D366' },
   btnText: { fontWeight: '700', fontSize: 18 },
@@ -160,7 +160,7 @@ const styles = themedStyles(() => ({
   btnIconAccept: { width: 34, height: 34 },
   btnChevron: { position: 'absolute', right: 20 },
   tab: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 58, paddingHorizontal: 10, borderRadius: 999, borderWidth: 1.5, borderColor: c.inputBorder, backgroundColor: c.input },
-  tabActive: { backgroundColor: c.accent, borderColor: '#7BE04A' },
+  tabActive: { backgroundColor: c.accent, borderColor: '#4ADE80' },
   tabText: { flexShrink: 1, color: c.textMuted, fontSize: 12.5, lineHeight: 16, fontWeight: '600', textAlign: 'center' },
   tabTextActive: { color: '#FFFFFF', fontWeight: '700' },
   actionRow: { flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 68, paddingHorizontal: 20, borderRadius: 999, borderWidth: 1.5, borderColor: c.inputBorder, backgroundColor: c.input, alignSelf: 'stretch' },

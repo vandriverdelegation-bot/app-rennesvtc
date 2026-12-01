@@ -16,7 +16,7 @@ function LaunchScreen({ source }) {
     h(Image, { source, style: { position: 'absolute', top: 0, left: 0, width: W, height: H }, resizeMode: 'cover' }),
     h(View, { style: { position: 'absolute', left: 0, right: 0, bottom: '9%', alignItems: 'center' } },
       h(View, { style: { width: '34%', height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.28)', overflow: 'hidden' } },
-        h(Animated.View, { style: { width, height: 4, borderRadius: 2, backgroundColor: '#47C415' } })),
+        h(Animated.View, { style: { width, height: 4, borderRadius: 2, backgroundColor: '#22C55E' } })),
       h(Text, { style: { color: '#F4F6F2', fontSize: 15, letterSpacing: 3, marginTop: 18 } }, 'Rennes VTC')));
 }
 
