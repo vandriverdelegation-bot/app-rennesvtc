@@ -20,6 +20,7 @@ const { registerAgendaTransport, normalizeTransport } = require('./agendaTranspo
 const { detectTransport } = require('../../packages/shared/transportAgenda');
 const { chooseVehicle } = require('../../packages/shared/vehicle');
 const { registerDriverExtras } = require('./driverExtras');
+const { changeDriverEmail } = require('./driverEmail');
 
 // Numero de vol / train saisi avec la reservation : retenu seulement si le depart est un aeroport ou une gare.
 const transportOf = (pickupAddress, number) => {
@@ -435,7 +436,7 @@ app.post('/admin/chauffeurs/:id/password', requireAdmin, async (req, res) => {
   res.json({ ok: true });
 });
 
-// Modifie la gamme/role/permissions/infos legales d'un chauffeur existant.
+// Modifie les coordonnees, la gamme, le role, les permissions et les infos legales d'un chauffeur existant.
 app.patch('/admin/chauffeurs/:id', requireAdmin, async (req, res) => {
   const { driver_role, can_create_rides, can_edit_price, full_name, vtc_card_number, siret } = req.body;
   // Gammes : au moins une ; la gamme principale reste la meme tant qu'elle fait partie de la liste.
@@ -447,6 +448,11 @@ app.patch('/admin/chauffeurs/:id', requireAdmin, async (req, res) => {
     vehicle_categories = categories;
     vehicle_category = categories.includes(current?.vehicle_category) ? current.vehicle_category : categories[0];
   }
+  // L'adresse e-mail sert a se connecter : changee a part, avant le reste (une adresse refusee n'enregistre rien).
+  if (req.body.email !== undefined) {
+    const changed = await changeDriverEmail(supabaseAdmin, req.params.id, req.body.email);
+    if (changed.error) return res.status(400).json({ error: changed.error });
+  }
   const { error } = await supabaseAdmin
     .from('profiles')
     .update({
@@ -454,6 +460,8 @@ app.patch('/admin/chauffeurs/:id', requireAdmin, async (req, res) => {
       can_create_rides: !!can_create_rides, can_edit_price: !!can_edit_price,
       ...(req.body.is_owner !== undefined ? { is_owner: !!req.body.is_owner } : {}),
       full_name: full_name || null, vtc_card_number: vtc_card_number || null, siret: siret || null,
+      ...(req.body.phone !== undefined ? { phone: String(req.body.phone).trim() || null } : {}),
+      ...(req.body.address !== undefined ? { address: String(req.body.address).trim() || null } : {}),
     })
     .eq('id', req.params.id)
     .eq('role', 'chauffeur');
