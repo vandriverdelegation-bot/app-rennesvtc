@@ -19,6 +19,7 @@ const { clientIp, safeEqual, limit, securityHeaders, corsOptions, catchAsyncErro
 const { registerAgendaTransport, normalizeTransport } = require('./agendaTransport');
 const { detectTransport } = require('../../packages/shared/transportAgenda');
 const { chooseVehicle } = require('../../packages/shared/vehicle');
+const { overCapacity, CAPACITY_MESSAGE } = require('../../packages/shared/capacity');
 const { registerDriverExtras } = require('./driverExtras');
 const { changeDriverEmail } = require('./driverEmail');
 
@@ -100,7 +101,7 @@ function frenchWhen(iso) {
 
 // E-mail de course au format Rennes VTC (HTML + texte). audience 'client' : avec le prix, sans lien de suivi ;
 // audience 'orderer' (donneur d'ordre) : avec le lien de suivi en direct, sans le prix.
-async function sendRideMail({ rideId, to, subject, kind, audience }) {
+async function sendRideMail({ rideId, to, subject, kind, audience, reason }) {
   if (!to) return;
   const { data: ride } = await supabaseAdmin
     .from('rides')
@@ -125,7 +126,7 @@ async function sendRideMail({ rideId, to, subject, kind, audience }) {
   const { html, text } = buildRideMail({
     kind,
     ride: {
-      gamme: ride.vehicle_category, passenger, whenText: frenchWhen(ride.scheduled_at), pickup: ride.pickup_address, dropoff: ride.dropoff_address,
+      gamme: ride.vehicle_category, reason, passenger, whenText: frenchWhen(ride.scheduled_at), pickup: ride.pickup_address, dropoff: ride.dropoff_address,
       mad: ride.service_type === 'mise_a_disposition', durationHours: ride.duration_hours, ref: String(ride.id).slice(0, 8).toUpperCase(),
       showPrice: audience === 'client' && kind !== 'refused', price: ride.price, paymentLabel: PAYMENT_LABELS[ride.payment_method] ?? '',
     },
@@ -547,17 +548,19 @@ app.post('/notify/new-ride', requireSupabaseUser, notifyLimit, async (req, res) 
 });
 
 // Previent le ou les chauffeurs concernes qu'une course leur a ete dispatchee.
-// Refus d'une reservation par l'administrateur : la course est cloturee, le client recoit un e-mail d'excuses.
-app.post('/admin/rides/:rideId/refuse', requireAdmin, async (req, res) => {
+// Refus d'une reservation (back-office, ou proprietaire dans l'appli chauffeur) : la course est cloturee et n'est plus
+// proposee a personne ; le client recoit une notification et un e-mail d'excuses, avec le motif s'il a ete saisi.
+async function refuseRide(rideId, rawReason) {
+  const reason = String(rawReason ?? '').trim().slice(0, 500);
   const { data: ride } = await supabaseAdmin
     .from('rides')
     .select('id, status, client_id, client_email, orderer_email, driver_id, extra_driver_ids, scheduled_at, pickup_address, dropoff_address')
-    .eq('id', req.params.rideId)
+    .eq('id', rideId)
     .single();
-  if (!ride) return res.status(404).json({ error: 'Reservation introuvable' });
-  if (!['pending', 'dispatched', 'accepted'].includes(ride.status)) return res.status(400).json({ error: 'Cette reservation ne peut plus etre refusee.' });
-  const { error } = await supabaseAdmin.from('rides').update({ status: 'cancelled', refused_at: new Date().toISOString(), driver_lat: null, driver_lng: null }).eq('id', ride.id);
-  if (error) return res.status(400).json({ error: error.message });
+  if (!ride) return { status: 404, body: { error: 'Reservation introuvable' } };
+  if (!['pending', 'dispatched', 'accepted'].includes(ride.status)) return { status: 400, body: { error: 'Cette reservation ne peut plus etre refusee.' } };
+  const { error } = await supabaseAdmin.from('rides').update({ status: 'cancelled', refused_at: new Date().toISOString(), dispatched_to: null, alert_until: null, driver_lat: null, driver_lng: null }).eq('id', ride.id);
+  if (error) return { status: 400, body: { error: error.message } };
 
   const trajet = `${ride.pickup_address} -> ${ride.dropoff_address}`;
   const driverIds = [ride.driver_id, ...(ride.extra_driver_ids ?? [])].filter(Boolean);
@@ -569,14 +572,19 @@ app.post('/admin/rides/:rideId/refuse', requireAdmin, async (req, res) => {
   if (ride.client_id) {
     const { data: c } = await supabaseAdmin.from('profiles').select('email, push_token').eq('id', ride.client_id).single();
     clientTo = clientTo || c?.email;
-    await sendPush([c?.push_token], 'Reservation non acceptee', 'Nous sommes desoles : votre reservation n’a pas pu etre acceptee.');
+    await sendPush([c?.push_token], 'Course refusee', reason ? `Votre course a ete refusee. Motif : ${reason}` : 'Nous sommes desoles : votre course a ete refusee.');
   }
   const recipients = [...new Set([clientTo, ride.orderer_email].filter(Boolean).map((a) => a.trim().toLowerCase()))];
   for (const to of recipients) {
-    await sendRideMail({ rideId: ride.id, to, subject: 'Votre réservation Rennes VTC n’a pas pu être acceptée', kind: 'refused', audience: 'client' }).catch((e) => console.error('mail de refus', e.message));
+    await sendRideMail({ rideId: ride.id, to, subject: 'Votre réservation Rennes VTC n’a pas pu être acceptée', kind: 'refused', audience: 'client', reason }).catch((e) => console.error('mail de refus', e.message));
   }
   syncGoogleAgendaSoon(); // retire l'evenement de Google Agenda
-  res.json({ ok: true, emailed: recipients });
+  return { status: 200, body: { ok: true, emailed: recipients } };
+}
+
+app.post('/admin/rides/:rideId/refuse', requireAdmin, async (req, res) => {
+  const result = await refuseRide(req.params.rideId, req.body?.reason);
+  res.status(result.status).json(result.body);
 });
 
 app.post('/notify/dispatch', requireSupabaseUser, notifyLimit, async (req, res) => {
@@ -762,7 +770,8 @@ app.post('/driver/rides', requireRideCreator, async (req, res) => {
         .single();
       if (!target?.vehicle_category) return res.status(400).json({ error: 'Chauffeur introuvable' });
       category = (target.vehicle_categories ?? []).includes(b.vehicleCategory) ? b.vehicleCategory : target.vehicle_category;
-      assignment.dispatched_to = target.id;
+      // Collegue designe : la course lui est attribuee d'office, sans acceptation de sa part.
+      assignment = { status: 'accepted', driver_id: target.id, dispatched_to: null };
     }
   }
 
@@ -799,8 +808,17 @@ app.post('/driver/rides', requireRideCreator, async (req, res) => {
   if (error) return res.status(400).json({ error: error.message });
   saveClient(b.clientName, b.clientPhone, b.clientEmail).catch(() => {});
 
-  // Si le chauffeur a donne l'email du client et prend la course lui-meme : confirmation au client (et bon de commande).
-  if (assignment.status === 'accepted' && ride.client_email) await announceAccepted(ride.id);
+  const note = String(b.driverNote ?? '').trim().slice(0, 1000); // consigne entre chauffeurs, jamais visible du client
+  if (note) await supabaseAdmin.from('ride_driver_notes').upsert({ ride_id: ride.id, body: note, updated_by: req.user.id, updated_at: new Date().toISOString() });
+
+  // Course donnee a un collegue : il est prevenu et recoit son bon de commande.
+  const given = assignment.status === 'accepted' && assignment.driver_id !== req.user.id;
+  if (given) {
+    const { data: to } = await supabaseAdmin.from('profiles').select('push_token').eq('id', assignment.driver_id).single();
+    await sendPush([to?.push_token], 'Course attribuee', `${ride.pickup_address} -> ${ride.dropoff_address}`, { channelId: 'courses_v2' });
+  }
+  // Pour sa propre course : confirmation seulement si l'e-mail du client a ete donne.
+  if (given || (assignment.status === 'accepted' && ride.client_email)) await announceAccepted(ride.id);
 
   if (assignment.status === 'dispatched') {
     let query = supabaseAdmin.from('profiles').select('push_token').eq('role', 'chauffeur').neq('id', req.user.id);
@@ -884,6 +902,12 @@ async function loadDispatchedRide(id) {
 app.post('/driver/rides/:rideId/decline', requireDriver, async (req, res) => {
   const ride = await loadDispatchedRide(req.params.rideId);
   if (!ride) return res.status(404).json({ error: 'Course introuvable ou deja prise' });
+  // Le proprietaire qui refuse refuse la reservation elle-meme : elle n'est pas redispatchee.
+  const { data: me } = await supabaseAdmin.from('profiles').select('is_owner').eq('id', req.user.id).single();
+  if (me?.is_owner) {
+    const result = await refuseRide(ride.id, req.body?.reason);
+    return res.status(result.status).json(result.body);
+  }
   const declined = [...new Set([...(ride.declined_by ?? []), req.user.id])];
   let update = { declined_by: declined };
   const { data: eligible } = await supabaseAdmin.from('profiles').select('id').eq('role', 'chauffeur').contains('vehicle_categories', [ride.vehicle_category]);
@@ -1495,6 +1519,7 @@ app.post('/public/book', bookLimit, bookDayLimit, bookEmailLimit, async (req, re
     return res.status(400).json({ error: 'Ce mode de règlement est réservé au back-office.' });
   }
   if (!['confort', 'affaires', 'van'].includes(vehicleCategory) || !['carte_a_bord', 'especes'].includes(paymentMethod)) return res.status(400).json({ error: 'Champs invalides' });
+  if (overCapacity(vehicleCategory, passengerCount, luggageCount)) return res.status(400).json({ error: CAPACITY_MESSAGE });
   const tooLong = (v, n) => String(v ?? '').length > n;
   if (tooLong(clientName, 120) || tooLong(clientPhone, 30) || tooLong(clientEmail, 200) || tooLong(pickup?.address, 300) || tooLong(dropoff?.address, 300) || tooLong(childAges, 100)) return res.status(400).json({ error: 'Texte trop long' });
   if (scheduledAt && !(new Date(scheduledAt).getTime() > Date.now() - 3600000)) return res.status(400).json({ error: 'Date invalide' });

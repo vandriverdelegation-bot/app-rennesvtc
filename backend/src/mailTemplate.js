@@ -26,6 +26,9 @@ const KINDS = {
   refused: { title: ['Votre réservation', 'n’a pu être acceptée'], intro: 'Nous vous remercions de la confiance que vous nous avez témoignée. Malheureusement, nous ne sommes pas en mesure d’assurer la réservation ci-dessous, et nous en sommes sincèrement désolés. Nous vous prions de bien vouloir nous excuser pour la gêne occasionnée. Notre équipe reste à votre disposition pour étudier avec vous une autre date, un autre horaire ou une autre solution de transport.' },
 };
 
+// Rappel envoye avec le bon de commande de chaque chauffeur.
+const QUALITY = 'Conformément à nos standards de qualité, vous devez être en tenue professionnelle. Des bouteilles d’eau et des chargeurs doivent être disponibles à bord.';
+
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const img = (base, name, w, h, alt = '', style = '') => `<img src="${base}/mail/${name}" width="${w}" height="${h}" alt="${esc(alt)}" style="display:block;border:0;outline:none;width:${w}px;height:${h}px;${style}">`;
 const inline = (tag) => tag.replace('display:block', 'display:inline-block;vertical-align:middle');
@@ -119,6 +122,8 @@ function buildRideMail({ kind, ride, driver, extraDrivers = [], trackingUrl, bon
     <td valign="middle" class="ttl" style="border-left:3px solid ${GREEN};padding-left:20px;font-family:${FONT};font-size:34px;font-weight:700;line-height:1.06;color:#0c0d0d">${esc(k.title[0])}<br><span style="color:#35b00f">${esc(k.title[1])}</span></td>
   </tr></table></td></tr>
   <tr><td class="pad intro" style="padding:16px 28px 18px;font-family:${FONT};font-size:16px;color:#1a1d1b;line-height:1.55">Bonjour,<br>${esc(k.intro)}</td></tr>
+  ${kind === 'refused' && ride.reason ? `<tr><td class="pad" style="padding:0 28px 18px;font-family:${FONT};font-size:16px;color:#1a1d1b;line-height:1.55"><strong>Motif :</strong> ${esc(ride.reason)}</td></tr>` : ''}
+  ${kind === 'driver_accepted' ? `<tr><td style="padding:0 20px 18px"><div style="border-left:3px solid ${GREEN};background:#f1f2f0;border-radius:10px;padding:14px 18px;font-family:${FONT};font-size:15px;font-weight:600;color:#0c0d0d;line-height:1.5">${esc(QUALITY)}</div></td></tr>` : ''}
   <tr><td style="padding:0 20px 18px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#f1f2f0" style="${LIGHT('#f1f2f0')}border-radius:14px;overflow:hidden">
     <tr><td colspan="2" style="padding:0"><table role="presentation" cellpadding="0" cellspacing="0" width="100%"><tr>
       <td bgcolor="#0b0c0d" width="1" style="background:#0b0c0d;padding:11px 38px 11px 18px;border-radius:0 0 20px 0;font-family:${FONT};font-size:15.5px;font-weight:700;color:#ffffff;white-space:nowrap">${ico(base, 'i_tabcal.png', 25, 25, 'inline', 'margin-right:12px')}DÉTAILS DE VOTRE COURSE</td>
@@ -140,6 +145,8 @@ function buildRideMail({ kind, ride, driver, extraDrivers = [], trackingUrl, bon
 
   const text = [
     'Bonjour,', '', k.intro, '',
+    kind === 'refused' && ride.reason ? `Motif : ${ride.reason}\n` : null,
+    kind === 'driver_accepted' ? `${QUALITY}\n` : null,
     `Passager : ${ride.passenger || '-'}`,
     `Date et heure : ${ride.whenText}`,
     `Départ : ${ride.pickup}`,

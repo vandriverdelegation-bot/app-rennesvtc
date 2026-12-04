@@ -225,6 +225,10 @@
             <div><label for="passengers" data-i18n="passengers">Passagers</label><input id="passengers" type="number" min="1" value="1" /></div>
             <div><label for="luggage" data-i18n="luggage">Bagages</label><input id="luggage" type="number" min="0" value="0" /></div>
           </div>
+          <div id="capacity-warning" role="alert" style="display:none;margin-top:12px;padding:12px 14px;border:1px solid #F59E0B;border-radius:10px">
+            <p data-i18n="capacity_msg" style="margin:0 0 8px">Capacité dépassée : 3 passagers et 2 bagages au maximum en berline, 7 passagers et 8 bagages en van. Pour ce besoin, faites une demande de devis : indiquez le nombre de passagers et de bagages, le trajet et la date.</p>
+            <a href="https://www.rennesvtc.com/devis-vtc-rennes/" target="_blank" rel="noopener" data-i18n="capacity_link" style="color:var(--accent);font-weight:700">Demander un devis</a>
+          </div>
           <div class="field row">
             <div><label for="child-seats" data-i18n="child_seats">Sièges auto</label><input id="child-seats" type="number" min="0" value="0" /></div>
             <div><label for="booster-seats" data-i18n="boosters">Rehausseurs</label><input id="booster-seats" type="number" min="0" value="0" /></div>
@@ -441,7 +445,17 @@ function seatsPayload() {
 }
 ['passengers', 'luggage', 'child-seats', 'booster-seats'].forEach((id) => document.getElementById(id).addEventListener('change', updatePrice));
 
+// Memes capacites que le serveur (packages/shared/capacity.js). Sans gamme choisie : limites du van.
+const CAPACITY = { confort: [3, 2], affaires: [3, 2], van: [7, 8] };
+function overCapacity() {
+  const [maxPax, maxBags] = CAPACITY[vehicleCategory] ?? CAPACITY.van;
+  return (parseInt(document.getElementById('passengers').value, 10) || 1) > maxPax || (parseInt(document.getElementById('luggage').value, 10) || 0) > maxBags;
+}
+function syncCapacity() { document.getElementById('capacity-warning').style.display = overCapacity() ? 'block' : 'none'; }
+['passengers', 'luggage'].forEach((id) => document.getElementById(id).addEventListener('input', syncCapacity));
+
 function renderSummary() {
+  syncCapacity(); // appele aussi apres le choix de la gamme
   const set = (id, v) => { document.getElementById(id).textContent = v; };
   const short = (loc) => loc.address.split(',')[0];
   const date = document.getElementById('date').value;
@@ -519,6 +533,7 @@ document.getElementById('submit-btn').addEventListener('click', async () => {
 
   if (!document.getElementById('accept-terms').checked) { errorEl.textContent = t('err_terms'); return; }
   if (!vehicleCategory) { errorEl.textContent = t('err_vehicle'); return; }
+  if (overCapacity()) { errorEl.textContent = t('capacity_msg'); syncCapacity(); document.getElementById('capacity-warning').scrollIntoView({ block: 'center' }); return; }
   if (!pickup || !dropoff) { errorEl.textContent = t('err_addresses'); return; }
   if (!clientName || !clientPhone) { errorEl.textContent = t('err_contact'); return; }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clientEmail)) { errorEl.textContent = t('err_email'); return; }

@@ -2816,9 +2816,10 @@ async function renderPending() {
 
 // Refuse une reservation : le client recoit un e-mail d'excuses (apres confirmation).
 async function refuseRide(rideId) {
-  if (!confirm("Refuser cette reservation ?\n\nLe client recevra un e-mail d'excuses lui indiquant que sa reservation n'a pas pu etre acceptee. Cette action est definitive.")) return;
+  const reason = prompt("Refuser cette reservation ? Cette action est definitive : le client recevra un e-mail d'excuses et une notification.\n\nMotif du refus, communique au client (vous pouvez laisser vide) :");
+  if (reason === null) return; // « Annuler »
   const { data: { session } } = await supabase.auth.getSession();
-  const r = await fetch('/admin/rides/' + rideId + '/refuse', { method: 'POST', headers: { Authorization: 'Bearer ' + session.access_token } });
+  const r = await fetch('/admin/rides/' + rideId + '/refuse', { method: 'POST', headers: { Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json' }, body: JSON.stringify({ reason }) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) { alert(j.error || 'Erreur : la reservation n\'a pas ete refusee.'); return; }
   alert(j.emailed?.length ? 'Reservation refusee. E-mail d\'excuses envoye a : ' + j.emailed.join(', ') : 'Reservation refusee. Aucune adresse e-mail connue : le client n\'a pas pu etre prevenu par e-mail.');
