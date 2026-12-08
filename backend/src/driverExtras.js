@@ -1,11 +1,14 @@
-// Appli chauffeur : messages recus (pastille) et notes entre chauffeurs.
+// Appli chauffeur : messages recus (pastille), notes entre chauffeurs et photos de non-presentation.
+const express = require('express');
 const { supabaseAdmin } = require('./supabaseAdmin');
 const { limit } = require('./security');
 const { canSeeDriverNote } = require('../../packages/shared/driverRules');
 
 const NOTE_MAX = 1000;
+const NOSHOW_BUCKET = 'noshow-files'; // prive : un dossier par course
+const NOSHOW_MAX = 6;
 
-function registerDriverExtras(app, requireDriver) {
+function registerDriverExtras(app, requireDriver, requireAdmin) {
   // Messages du client ou du donneur d'ordre sur mes courses en cours : l'appli compte ceux qui ne sont pas lus.
   app.get('/driver/unread-messages', requireDriver, async (req, res) => {
     res.set('Cache-Control', 'no-store');
@@ -47,6 +50,37 @@ function registerDriverExtras(app, requireDriver) {
       : await supabaseAdmin.from('ride_driver_notes').delete().eq('ride_id', ride.id);
     if (error) return res.status(400).json({ error: error.message });
     res.json({ ok: true });
+  });
+
+  // Photo justificative d'un passager absent : le chauffeur de la course, sur place ou juste apres la cloture « no show ».
+  app.post('/driver/rides/:rideId/no-show-photo', requireDriver, limit({ max: 20, windowMs: 600000, by: 'user', name: 'noshow' }), express.raw({ type: 'image/*', limit: '10mb' }), async (req, res) => {
+    const { data: ride } = await supabaseAdmin.from('rides').select('id, driver_id, status, ride_step').eq('id', req.params.rideId).maybeSingle();
+    if (!ride || ride.driver_id !== req.user.id) return res.status(404).json({ error: 'Course introuvable' });
+    if (!(ride.ride_step === 'no_show' || (ride.status === 'accepted' && ride.ride_step === 'on_site'))) return res.status(409).json({ error: 'Le justificatif se prend une fois sur place.' });
+    if (!Buffer.isBuffer(req.body) || !req.body.length) return res.status(400).json({ error: 'Photo manquante' });
+    let jpeg;
+    try {
+      jpeg = await require('sharp')(req.body).rotate().resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 82 }).toBuffer();
+    } catch (e) {
+      return res.status(400).json({ error: 'Photo illisible.' });
+    }
+    const made = await supabaseAdmin.storage.createBucket(NOSHOW_BUCKET, { public: false });
+    if (made.error && !/already exists/i.test(made.error.message)) return res.status(500).json({ error: made.error.message });
+    const { data: files } = await supabaseAdmin.storage.from(NOSHOW_BUCKET).list(ride.id);
+    if ((files?.length ?? 0) >= NOSHOW_MAX) return res.status(409).json({ error: `${NOSHOW_MAX} photos maximum par course.` });
+    const { error } = await supabaseAdmin.storage.from(NOSHOW_BUCKET).upload(`${ride.id}/${Date.now()}.jpg`, jpeg, { contentType: 'image/jpeg' });
+    if (error) return res.status(500).json({ error: error.message });
+    res.json({ count: (files?.length ?? 0) + 1 });
+  });
+
+  app.get('/admin/rides/:id/no-show-photos', requireAdmin, async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    if (!/^[0-9a-f-]{36}$/i.test(req.params.id)) return res.json([]);
+    const { data: files } = await supabaseAdmin.storage.from(NOSHOW_BUCKET).list(req.params.id);
+    if (!files?.length) return res.json([]);
+    const { data, error } = await supabaseAdmin.storage.from(NOSHOW_BUCKET).createSignedUrls(files.map((f) => `${req.params.id}/${f.name}`), 3600);
+    if (error) return res.status(400).json({ error: error.message });
+    res.json(data.filter((d) => d.signedUrl).map((d) => ({ url: d.signedUrl })));
   });
 }
 

@@ -227,7 +227,7 @@ const I = {
   minus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M5 12h14"/></svg>',
 };
 
-let map = null, carMarker = null, lastKey = '', routeOpen = false;
+let map = null, carMarker = null, mapPts = [], lastKey = '', routeOpen = false;
 let chatOpen = false, chatKey = '', chatDraft = '', chatMin = false;
 
 // Photo du vehicule attribue : celle du vehicule s'il en a une, sinon une photo de sa gamme (memes regles que les e-mails).
@@ -458,8 +458,21 @@ function drawMap(r) {
     pts.push(p);
     carMarker = L.marker(p, { icon: carIcon() }).addTo(map);
   }
-  if (pts.length === 1) map.setView(pts[0], 14);
-  else map.fitBounds(pts, { paddingTopLeft: [60, 70], paddingBottomRight: [120, 30], maxZoom: 15 });
+  mapPts = pts;
+  frameMap();
+}
+
+// Marge haute : la voiture ne doit pas passer sous les boutons « Position en direct » et « Voir le trajet ».
+function frameMap() {
+  if (mapPts.length === 1) map.setView(mapPts[0], 14);
+  else map.fitBounds(mapPts, { paddingTopLeft: [50, 100], paddingBottomRight: [110, 40], maxZoom: 15 });
+}
+
+// Deplace la voiture ; recadre la carte quand elle approche d'un bord, pour qu'elle reste visible.
+function moveCar(p) {
+  carMarker.setLatLng(p);
+  mapPts[mapPts.length - 1] = p;
+  if (!map.getBounds().pad(-0.12).contains(p)) frameMap();
 }
 
 async function load() {
@@ -474,7 +487,7 @@ async function load() {
     // On ne reconstruit la page que si quelque chose a change ; sinon on deplace seulement la voiture.
     const key = JSON.stringify({ ...data, driverPosition: !!data.driverPosition });
     if (key !== lastKey) { lastKey = key; render(data); }
-    else if (data.driverPosition && carMarker) carMarker.setLatLng([data.driverPosition.lat, data.driverPosition.lng]);
+    else if (data.driverPosition && carMarker) moveCar([data.driverPosition.lat, data.driverPosition.lng]);
     chatOpen = !!data.driver && data.status === 'accepted';
     await loadChat();
     return true;

@@ -789,11 +789,6 @@
                   <input id="new-ride-duration" type="number" min="1" step="0.5" value="3" />
                 </div>
                 <div class="field wide"><label>Points d'arret</label><div id="new-ride-stops"></div><button type="button" class="secondary add-btn" id="new-ride-add-stop">+ Ajouter un point d'arret</button></div>
-                <div class="field inline" id="new-ride-round-trip-field"><label><input type="checkbox" id="new-ride-round-trip" /> Aller-retour</label></div>
-                <div class="field wide" id="new-ride-return-row" style="display:none">
-                  <label>Date et heure du retour</label>
-                  <div class="row"><input id="new-ride-return-date" type="date" /><input id="new-ride-return-time" type="time" /></div>
-                </div>
               </div>
             </div>
 
@@ -814,6 +809,11 @@
                 <div class="field span2">
                   <label>Date et heure</label>
                   <div class="row"><input id="new-ride-date" type="date" /><input id="new-ride-time" type="time" /></div>
+                </div>
+                <div class="field inline" id="new-ride-round-trip-field"><label><input type="checkbox" id="new-ride-round-trip" /> Aller-retour</label></div>
+                <div class="field wide" id="new-ride-return-row" style="display:none">
+                  <label>Date et heure du retour</label>
+                  <div class="row"><input id="new-ride-return-date" type="date" /><input id="new-ride-return-time" type="time" /></div>
                 </div>
                 <div class="field"><label for="new-ride-payment">Paiement</label>
                   <select id="new-ride-payment">
@@ -3752,6 +3752,16 @@ function rmTransportHint(ride) {
   return kind && !ride.transport_number ? `Le depart est ${kind} : demandez le numero au client. ` : '';
 }
 
+// Photos de non-presentation : liens temporaires (1 h), le bloc reste masque s'il n'y en a pas.
+async function renderNoShowPhotos(rideId) {
+  let photos = [];
+  try { photos = await adminApi('/admin/rides/' + rideId + '/no-show-photos'); } catch {}
+  const box = document.getElementById('rm-noshow');
+  if (!box || currentRide?.id !== rideId || !photos.length) return;
+  document.getElementById('rm-noshow-photos').innerHTML = photos.map((ph) => `<a href="${escapeHtml(ph.url)}" target="_blank" rel="noopener"><img src="${escapeHtml(ph.url)}" alt="Photo de non-presentation" style="width:150px;height:110px;object-fit:cover;border-radius:10px" /></a>`).join('');
+  box.style.display = '';
+}
+
 async function renderRideCourseTab() {
   const ride = currentRide;
   let driverLabel = 'Non assigne';
@@ -3822,6 +3832,12 @@ async function renderRideCourseTab() {
         <button class="secondary" id="rm-extra-add">Ajouter</button>
       </div>
       <div class="rm-sub">Plusieurs chauffeurs sur la meme mission : le chauffeur principal gere les etapes ; les autres sont prevenus et recoivent le bon de commande.</div>
+    </div>
+
+    <div class="rm-section" id="rm-noshow" style="display:none">
+      <div class="rm-title">Justificatif de non-presentation</div>
+      <div class="rm-sub">Photos prises par le chauffeur. Cliquez pour agrandir.</div>
+      <div class="rm-row" id="rm-noshow-photos" style="flex-wrap:wrap"></div>
     </div>
 
     <div class="rm-section">
@@ -3921,6 +3937,7 @@ async function renderRideCourseTab() {
   setupAdminAutocomplete('rm-pickup', 'rm-pickup-suggestions', (loc) => { rmPickupLoc = loc; });
   setupAdminAutocomplete('rm-dropoff', 'rm-dropoff-suggestions', (loc) => { rmDropoffLoc = loc; });
 
+  renderNoShowPhotos(ride.id);
   document.getElementById('rm-assign').addEventListener('click', async () => {
     const driverId = document.getElementById('rm-driver-select').value;
     if (!driverId) { alert('Choisissez un chauffeur.'); return; }

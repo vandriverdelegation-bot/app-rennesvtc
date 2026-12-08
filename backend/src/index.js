@@ -705,7 +705,7 @@ registerExport(app, requireAdmin);
 registerAgendaTransport(app, requireSupabaseUser);
 registerAvisCourse(app, requireSupabaseUser);
 registerGoogleAgenda(app, requireAdmin);
-registerDriverExtras(app, requireDriver); // requireDriver est une declaration de fonction, deja disponible ici
+registerDriverExtras(app, requireDriver, requireAdmin); // declarations de fonctions, deja disponibles ici
 
 async function requireDriver(req, res, next) {
   await requireSupabaseUser(req, res, async () => {

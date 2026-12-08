@@ -95,3 +95,20 @@ test('une consigne vide est supprimee', async () => {
   assert.equal((await api(`/driver/rides/${rideId}/note`, 'A', 'PUT', { body: '   ' })).status, 200);
   assert.equal((await api(`/driver/rides/${rideId}/note`, 'A')).json.body, '');
 });
+
+test('photos de non-presentation : le chauffeur sur place les envoie, seul le back-office les relit', async () => {
+  const photo = await require('sharp')({ create: { width: 80, height: 60, channels: 3, background: '#336699' } }).jpeg().toBuffer();
+  const send = (label) => fetch(`${BASE}/driver/rides/${rideId}/no-show-photo`, { method: 'POST', headers: { Authorization: `Bearer ${who[label].token}`, 'Content-Type': 'image/jpeg' }, body: photo }).then((r) => r.status);
+  assert.equal(await send('A'), 409); // pas encore sur place
+  assert.ifError((await admin.from('rides').update({ ride_step: 'on_site' }).eq('id', rideId)).error);
+  assert.equal(await send('B'), 404);
+  assert.equal(await send('C'), 403);
+  assert.equal(await send('A'), 200);
+  await makeUser('D', 'admin');
+  assert.equal((await api(`/admin/rides/${rideId}/no-show-photos`, 'A')).status, 403);
+  const list = await api(`/admin/rides/${rideId}/no-show-photos`, 'D');
+  assert.equal(list.json.length, 1);
+  assert.equal((await fetch(list.json[0].url)).status, 200);
+  const bucket = admin.storage.from('noshow-files');
+  await bucket.remove((await bucket.list(rideId)).data.map((f) => `${rideId}/${f.name}`));
+});
