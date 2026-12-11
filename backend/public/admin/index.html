@@ -498,7 +498,7 @@
         <div class="nav-group">Reglages</div>
         <a class="nav-link" data-page="apparence"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg><span>Apparence</span></a>
         <a class="nav-link" data-page="google-agenda"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg><span>Google Agenda</span></a>
-        <a class="nav-link" data-page="reservation-web"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg><span>Reservation web</span></a>
+        <a class="nav-link" data-page="reservation-web"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg><span>Liens utiles</span></a>
       </nav>
       <div class="sidebar-foot">
         <button class="secondary" id="logout-btn">Se deconnecter</button>
@@ -653,8 +653,8 @@
       </div>
 
       <div class="page" id="page-reservation-web">
-        <h2>Reservation web</h2>
-        <p style="color:var(--text-muted)">Permet a vos clients de reserver une course depuis votre site, un email ou un SMS, sans telecharger l'application.</p>
+        <h2>Liens utiles</h2>
+        <p style="color:var(--text-muted)">Reservation en ligne (sans telecharger l'application) et application Android a partager a vos clients.</p>
         <div class="card">
           <h3>Lien a partager</h3>
           <div class="price-row">
@@ -667,6 +667,14 @@
         <div class="card">
           <h3>Integrer sur votre site (iframe)</h3>
           <textarea id="reservation-web-iframe" readonly style="min-height:70px" onclick="this.select()"></textarea>
+        </div>
+        <div class="card">
+          <h3>Application Android (clients)</h3>
+          <div class="price-row">
+            <input id="android-app-link" readonly style="flex:1" value="https://play.google.com/store/apps/details?id=com.rennesvtc.client" />
+            <button class="secondary" id="android-app-copy">Copier le lien</button>
+            <button class="secondary" id="android-app-preview">Apercu</button>
+          </div>
         </div>
       </div>
 
@@ -2647,6 +2655,13 @@ function renderReservationWeb() {
   });
   document.getElementById('reservation-web-preview').addEventListener('click', () => {
     window.open(link, '_blank');
+  });
+  const androidLink = document.getElementById('android-app-link').value;
+  document.getElementById('android-app-copy').addEventListener('click', () => {
+    navigator.clipboard.writeText(androidLink);
+  });
+  document.getElementById('android-app-preview').addEventListener('click', () => {
+    window.open(androidLink, '_blank');
   });
 }
 
