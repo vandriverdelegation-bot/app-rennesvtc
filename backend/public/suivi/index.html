@@ -193,7 +193,7 @@
 </style>
 </head>
 <body>
-<div class="topbar"><div class="top">
+<!--marque--><div class="topbar"><div class="top">
   <img class="logo" src="/suivi/logo.png" alt="Rennes VTC" />
   <span class="vsep"></span>
   <a class="help" href="tel:+33768425262">
@@ -201,7 +201,7 @@
     <span><small>Une question ?</small><b>+33 7 68 42 52 62</b></span>
   </a>
   <a class="home" href="https://www.rennesvtc.com"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3 2 12h3v8h5v-5h4v5h5v-8h3z"/></svg><span>Retour à l'accueil</span></a>
-</div></div>
+</div></div><!--/marque-->
 
 <div class="page" id="root"><div class="center">Chargement du suivi...</div></div>
 
@@ -211,7 +211,7 @@ const token = location.pathname.split('/').filter(Boolean).pop();
 const esc = (t) => { const d = document.createElement('div'); d.textContent = t ?? ''; return d.innerHTML; };
 const fmtTime = (iso) => iso ? new Date(iso).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
 const clock = (iso) => iso ? new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '';
-const PHONE = '+33768425262';
+/*marque*/const BRAND = { name: 'Rennes VTC', phone: '+33768425262' };/*/marque*/
 
 const I = {
   check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7"/></svg>',
@@ -316,7 +316,7 @@ function headline(r, mad) {
 function render(r) {
   const mad = r.service_type === 'mise_a_disposition';
   const b = r.branding || {};
-  document.title = 'Suivi de mission - ' + (b.app_name || 'Rennes VTC');
+  document.title = 'Suivi de mission' + (BRAND ? ' - ' + (b.app_name || BRAND.name) : '');
 
   const [title, sub] = headline(r, mad);
   const cancelled = r.status === 'cancelled';
@@ -401,7 +401,7 @@ function render(r) {
 
         <div class="actions">
           ${chatActive ? `<button type="button" class="btn" id="write-driver">${I.chat}<span>Écrire au chauffeur</span></button>` : '<span></span>'}
-          <a class="btn solid" href="tel:${PHONE}">${I.phone}<span>Contacter Rennes VTC</span></a>
+          ${BRAND ? `<a class="btn solid" href="tel:${BRAND.phone}">${I.phone}<span>Contacter ${BRAND.name}</span></a>` : ''}
         </div>
       </div>
 

@@ -32,6 +32,7 @@ const { registerAvisCourse } = require('./avisCourse');
 const { registerGoogleAgenda, syncAll: syncGoogleAgenda, syncSoon: syncGoogleAgendaSoon } = require('./googleAgenda');
 const { buildRideMail } = require('./mailTemplate');
 const { renderAccueil } = require('./accueil');
+const { stripBrand } = require('./whiteLabel');
 
 const VEHICLE_LABELS = { confort: 'Confort', affaires: 'Affaires', van: 'Van' };
 const PAYMENT_LABELS = { carte_a_bord: 'CB a bord', especes: 'Especes', compte: 'En compte' };
@@ -105,10 +106,11 @@ async function sendRideMail({ rideId, to, subject, kind, audience, reason }) {
   if (!to) return;
   const { data: ride } = await supabaseAdmin
     .from('rides')
-    .select('id, client_id, client_name, scheduled_at, pickup_address, dropoff_address, vehicle_category, price, payment_method, service_type, duration_hours, tracking_token, driver_id, extra_driver_ids')
+    .select('id, client_id, client_name, scheduled_at, pickup_address, dropoff_address, vehicle_category, price, payment_method, service_type, duration_hours, tracking_token, driver_id, extra_driver_ids, white_label')
     .eq('id', rideId)
     .single();
-  if (!ride) return;
+  // Marque blanche : aucun e-mail automatique, l'expediteur et le contenu portent le nom de la societe.
+  if (!ride || ride.white_label) return;
   const extraDrivers = !['received', 'refused'].includes(kind) ? await loadExtraDrivers(ride.extra_driver_ids, ride.vehicle_category) : [];
   let passenger = ride.client_name;
   if (!passenger && ride.client_id) {
@@ -554,7 +556,7 @@ async function refuseRide(rideId, rawReason) {
   const reason = String(rawReason ?? '').trim().slice(0, 500);
   const { data: ride } = await supabaseAdmin
     .from('rides')
-    .select('id, status, client_id, client_email, orderer_email, driver_id, extra_driver_ids, scheduled_at, pickup_address, dropoff_address')
+    .select('id, status, client_id, client_email, orderer_email, driver_id, extra_driver_ids, scheduled_at, pickup_address, dropoff_address, white_label')
     .eq('id', rideId)
     .single();
   if (!ride) return { status: 404, body: { error: 'Reservation introuvable' } };
@@ -574,12 +576,12 @@ async function refuseRide(rideId, rawReason) {
     clientTo = clientTo || c?.email;
     await sendPush([c?.push_token], 'Course refusee', reason ? `Votre course a ete refusee. Motif : ${reason}` : 'Nous sommes desoles : votre course a ete refusee.');
   }
-  const recipients = [...new Set([clientTo, ride.orderer_email].filter(Boolean).map((a) => a.trim().toLowerCase()))];
+  const recipients = [...new Set((ride.white_label ? [] : [clientTo, ride.orderer_email]).filter(Boolean).map((a) => a.trim().toLowerCase()))];
   for (const to of recipients) {
     await sendRideMail({ rideId: ride.id, to, subject: 'Votre réservation Rennes VTC n’a pas pu être acceptée', kind: 'refused', audience: 'client', reason }).catch((e) => console.error('mail de refus', e.message));
   }
   syncGoogleAgendaSoon(); // retire l'evenement de Google Agenda
-  return { status: 200, body: { ok: true, emailed: recipients } };
+  return { status: 200, body: { ok: true, emailed: recipients, whiteLabel: !!ride.white_label } };
 }
 
 app.post('/admin/rides/:rideId/refuse', requireAdmin, async (req, res) => {
@@ -1243,7 +1245,7 @@ app.post('/notify/price', requireSupabaseUser, notifyLimit, async (req, res) => 
   const { rideId, oldPrice } = req.body;
   const { data: ride } = await supabaseAdmin
     .from('rides')
-    .select('client_id, client_email, driver_id, price, pickup_address, dropoff_address, scheduled_at')
+    .select('client_id, client_email, driver_id, price, pickup_address, dropoff_address, scheduled_at, white_label')
     .eq('id', rideId)
     .single();
   if (!ride || !(await isDriverOrAdmin(req.user.id, ride))) return res.status(403).json({ error: 'Course non attribuee a ce chauffeur' });
@@ -1257,7 +1259,7 @@ app.post('/notify/price', requireSupabaseUser, notifyLimit, async (req, res) => 
     : `Le tarif de votre course est fixe a ${ride.price} €.`;
   await sendPush([client?.push_token], 'Tarif modifie', message);
   const to = client?.email || ride.client_email;
-  if (to) {
+  if (to && !ride.white_label) {
     await sendEmail(
       to,
       'Le tarif de votre course a ete modifie',
@@ -1275,7 +1277,7 @@ app.post('/notify/surcharge', requireSupabaseUser, notifyLimit, async (req, res)
   if (!Number.isFinite(amount) || Math.abs(amount) > 10000) return res.status(400).json({ error: 'Montant invalide' });
   const { data: ride } = await supabaseAdmin
     .from('rides')
-    .select('client_id, price')
+    .select('client_id, price, white_label')
     .eq('id', rideId)
     .single();
   if (!ride?.client_id) return res.json({ ok: true });
@@ -1288,21 +1290,28 @@ app.post('/notify/surcharge', requireSupabaseUser, notifyLimit, async (req, res)
 
   const message = `Une majoration de ${amount} € a ete ajoutee a votre course (${reason || 'sans raison precisee'}). Nouveau prix : ${ride.price} €.`;
   await sendPush([client?.push_token], 'Majoration de prix', message);
-  if (client?.email) {
+  if (client?.email && !ride.white_label) {
     await sendEmail(client.email, 'Majoration de prix sur votre course', `Bonjour,\n\n${message}\n\nRennes VTC`);
   }
   res.json({ ok: true });
 });
 
 // ---- Suivi de mission (lien public non devinable, envoye au donneur d'ordre) ----
-app.get('/suivi/:token', (req, res) => res.sendFile(path.join(__dirname, '../public/suivi/index.html')));
+app.get('/suivi/:token', async (req, res) => {
+  const file = path.join(__dirname, '../public/suivi/index.html');
+  const { data: ride, error } = await supabaseAdmin.from('rides').select('white_label').eq('tracking_token', String(req.params.token).slice(0, 64)).maybeSingle();
+  // Sans reponse de la base on n'affiche rien : la page par defaut revelerait la societe d'un suivi en marque blanche.
+  if (error) return res.status(503).send('Suivi momentanément indisponible, réessayez dans un instant.');
+  if (!ride?.white_label) return res.sendFile(file);
+  res.set('Cache-Control', 'no-store').type('html').send(stripBrand(await require('fs').promises.readFile(file, 'utf8')));
+});
 
 app.get('/public/track/:token', async (req, res) => {
   res.set('Cache-Control', 'no-store');
   const token = String(req.params.token).slice(0, 64);
   const { data: ride } = await supabaseAdmin
     .from('rides')
-    .select('status, ride_step, service_type, vehicle_category, scheduled_at, duration_hours, pickup_address, dropoff_address, pickup_lat, pickup_lng, dropoff_lat, dropoff_lng, stop_addresses, round_trip, client_name, driver_id, extra_driver_ids, driver_lat, driver_lng, step_times, created_at')
+    .select('status, ride_step, service_type, vehicle_category, scheduled_at, duration_hours, pickup_address, dropoff_address, pickup_lat, pickup_lng, dropoff_lat, dropoff_lng, stop_addresses, round_trip, client_name, driver_id, extra_driver_ids, driver_lat, driver_lng, step_times, created_at, white_label')
     .eq('tracking_token', token)
     .maybeSingle();
   if (!ride) return res.status(404).json({ error: 'Suivi introuvable' });
@@ -1320,7 +1329,7 @@ app.get('/public/track/:token', async (req, res) => {
   const { data: settings } = await supabaseAdmin.from('app_settings').select('app_name, logo_url, accent_color, accent_contrast').eq('id', true).single();
   const { driver_id, extra_driver_ids, driver_lat, driver_lng, ...rest } = ride;
   const extraDrivers = driver ? (await loadExtraDrivers(extra_driver_ids, ride.vehicle_category)).map((e) => ({ firstName: e.firstName, vehicle: e.vehicleName ? { display_name: e.vehicleName, plate: e.plate, color: e.color, photo_url: e.photoUrl, vehicle_category: e.category } : null })) : [];
-  res.json({ ...rest, driver, extraDrivers, driverPosition: live ? { lat: driver_lat, lng: driver_lng } : null, branding: settings });
+  res.json({ ...rest, driver, extraDrivers, driverPosition: live ? { lat: driver_lat, lng: driver_lng } : null, branding: ride.white_label ? null : settings });
 });
 
 // ---- Module de reservation web public (sans compte) ----

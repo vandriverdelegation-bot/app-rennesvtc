@@ -757,6 +757,8 @@
                   <div class="field"><label for="new-ride-orderer-email">Email (recoit le suivi)</label><input id="new-ride-orderer-email" type="email" placeholder="reception@hotel.fr" /></div>
                   <div class="field"><label for="new-ride-orderer-phone">Telephone</label><input id="new-ride-orderer-phone" placeholder="0200000000" /></div>
                 </div>
+                <div class="field inline"><label><input type="checkbox" id="new-ride-white-label" /> Suivi en marque blanche (sans le nom ni les coordonnees de Rennes VTC)</label></div>
+                <p class="hint">En marque blanche, aucun e-mail automatique n'est envoye : transmettez le lien (copie ou WhatsApp).</p>
               </div>
             </div>
 
@@ -1590,7 +1592,8 @@ document.getElementById('add-ride').addEventListener('click', async () => {
     errorEl.textContent = 'Indiquez la duree de la mise a disposition.';
     return;
   }
-  if (ordererOpen && !document.getElementById('new-ride-orderer-email').value.trim() && !document.getElementById('new-ride-orderer-phone').value.trim()) {
+  const white_label = ordererOpen && document.getElementById('new-ride-white-label').checked;
+  if (ordererOpen && !white_label && !document.getElementById('new-ride-orderer-email').value.trim() && !document.getElementById('new-ride-orderer-phone').value.trim()) {
     errorEl.textContent = "Indiquez l'email ou le telephone (WhatsApp) du donneur d'ordre pour lui envoyer le suivi.";
     return;
   }
@@ -1627,6 +1630,7 @@ document.getElementById('add-ride').addEventListener('click', async () => {
     orderer_name: ordererOpen ? document.getElementById('new-ride-orderer-name').value.trim() || null : null,
     orderer_email: ordererOpen ? document.getElementById('new-ride-orderer-email').value.trim() || null : null,
     orderer_phone: ordererOpen ? document.getElementById('new-ride-orderer-phone').value.trim() || null : null,
+    white_label,
     payment_method,
     service_type,
     duration_hours: isMad ? duration_hours : null,
@@ -1677,9 +1681,9 @@ document.getElementById('add-ride').addEventListener('click', async () => {
   copyBtn.textContent = 'Copier le lien de suivi';
   copyBtn.addEventListener('click', () => copyTrackingLink(created.tracking_token, copyBtn));
   banner.appendChild(copyBtn);
-  if (ordererOpen && !payload.orderer_email && payload.orderer_phone) {
+  if (ordererOpen && (white_label || !payload.orderer_email) && payload.orderer_phone) {
     const a = document.createElement('a');
-    a.href = whatsappTrackingUrl(payload.orderer_phone, created.tracking_token);
+    a.href = whatsappTrackingUrl(payload.orderer_phone, created.tracking_token, white_label);
     a.target = '_blank';
     a.rel = 'noopener';
     a.style.marginLeft = '12px';
@@ -1747,9 +1751,10 @@ function duplicateRide(r) {
   set('new-ride-tags', (r.tags ?? []).join(', '));
   set('new-ride-driver-note', r.driver_note);
   set('new-ride-welcome-name', r.welcome_name);
-  if (r.orderer_name || r.orderer_email || r.orderer_phone) {
+  if (r.orderer_name || r.orderer_email || r.orderer_phone || r.white_label) {
     if (q('new-ride-orderer-block').style.display === 'none') q('new-ride-orderer-toggle').click();
     set('new-ride-orderer-name', r.orderer_name); set('new-ride-orderer-email', r.orderer_email); set('new-ride-orderer-phone', r.orderer_phone);
+    q('new-ride-white-label').checked = !!r.white_label;
   }
   syncCategorySeg();
   syncTransportRow();
@@ -2847,7 +2852,7 @@ async function refuseRide(rideId) {
   const r = await fetch('/admin/rides/' + rideId + '/refuse', { method: 'POST', headers: { Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json' }, body: JSON.stringify({ reason }) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) { alert(j.error || 'Erreur : la reservation n\'a pas ete refusee.'); return; }
-  alert(j.emailed?.length ? 'Reservation refusee. E-mail d\'excuses envoye a : ' + j.emailed.join(', ') : 'Reservation refusee. Aucune adresse e-mail connue : le client n\'a pas pu etre prevenu par e-mail.');
+  alert(j.whiteLabel ? 'Reservation refusee. Marque blanche : aucun e-mail envoye, prevenez votre donneur d\'ordre.' : j.emailed?.length ? 'Reservation refusee. E-mail d\'excuses envoye a : ' + j.emailed.join(', ') : 'Reservation refusee. Aucune adresse e-mail connue : le client n\'a pas pu etre prevenu par e-mail.');
   if (document.getElementById('ride-modal-backdrop').style.display === 'flex') closeRideModal(true);
   refresh();
 }
@@ -3559,11 +3564,11 @@ async function copyTrackingLink(token, btn) {
   }
 }
 
-function whatsappTrackingUrl(phone, token) {
+function whatsappTrackingUrl(phone, token, whiteLabel) {
   let digits = String(phone).replace(/[^\d+]/g, '').replace(/^\+/, '');
   if (digits.startsWith('00')) digits = digits.slice(2);
   else if (digits.startsWith('0')) digits = `33${digits.slice(1)}`;
-  const text = `Bonjour, voici le lien de suivi de votre course Rennes VTC (position du chauffeur et etapes en direct) : ${location.origin}/suivi/${token}`;
+  const text = `Bonjour, voici le lien de suivi de votre course${whiteLabel ? '' : ' Rennes VTC'} (position du chauffeur et etapes en direct) : ${location.origin}/suivi/${token}`;
   return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
 }
 
@@ -3644,6 +3649,7 @@ function rmValues() {
   txt('orderer_name', 'rm-orderer-name', true);
   txt('orderer_email', 'rm-orderer-email', true);
   txt('orderer_phone', 'rm-orderer-phone', true);
+  if (q('rm-white-label')) v.white_label = q('rm-white-label').checked;
   if (q('rm-change-client')) v.client_id = q('rm-change-client').value || null;
   if (q('rm-payment')) v.payment_method = q('rm-payment').value;
   if (q('rm-price')) v.price = q('rm-price').value === '' ? null : parseFloat(q('rm-price').value);
@@ -4064,6 +4070,8 @@ async function renderRideClientTab() {
         <div><label for="rm-orderer-email">Email</label><input id="rm-orderer-email" type="email" value="${escapeHtml(ride.orderer_email ?? '')}" /></div>
         <div><label for="rm-orderer-phone">Telephone</label><input id="rm-orderer-phone" value="${escapeHtml(ride.orderer_phone ?? '')}" /></div>
       </div>
+      <label style="margin-top:12px;display:flex;gap:8px;align-items:center"><input type="checkbox" style="width:auto" id="rm-white-label" ${ride.white_label ? 'checked' : ''} /> Suivi en marque blanche (sans le nom ni les coordonnees de Rennes VTC)</label>
+      <div class="hint">En marque blanche, aucun e-mail automatique n'est envoye : transmettez le lien. Enregistrez avant de l'envoyer.</div>
       <label for="rm-tracking-link" style="margin-top:12px;display:block">Lien de suivi</label>
       <div class="rm-row">
         <input id="rm-tracking-link" readonly style="flex:1;min-width:220px" value="${location.origin}/suivi/${ride.tracking_token}" onclick="this.select()" />
@@ -4081,13 +4089,21 @@ async function renderRideClientTab() {
       </select>
     </div>
   `;
-  document.getElementById('rm-copy-tracking').addEventListener('click', (e) => copyTrackingLink(ride.tracking_token, e.currentTarget));
+  // Case modifiee mais pas enregistree : la page de suivi montrerait encore l'ancien reglage.
+  const unsaved = () => {
+    const changed = document.getElementById('rm-white-label').checked !== !!currentRide.white_label;
+    if (changed) alert('Enregistrez la fiche avant d\'envoyer le lien : la marque blanche n\'est pas encore prise en compte.');
+    return changed;
+  };
+  document.getElementById('rm-copy-tracking').addEventListener('click', (e) => { if (!unsaved()) copyTrackingLink(ride.tracking_token, e.currentTarget); });
   document.getElementById('rm-whatsapp-tracking').addEventListener('click', () => {
+    if (unsaved()) return;
     const phone = document.getElementById('rm-orderer-phone').value.trim();
     if (!phone) { alert("Renseignez d'abord le telephone du donneur d'ordre."); return; }
-    window.open(whatsappTrackingUrl(phone, ride.tracking_token), '_blank');
+    window.open(whatsappTrackingUrl(phone, ride.tracking_token, currentRide.white_label), '_blank');
   });
   document.getElementById('rm-open-tracking').addEventListener('click', () => {
+    if (unsaved()) return;
     window.open(document.getElementById('rm-tracking-link').value, '_blank');
   });
 }
