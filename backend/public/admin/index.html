@@ -1132,6 +1132,13 @@ document.querySelectorAll('.subtab').forEach((t) => t.addEventListener('click', 
 // « En cours » = un chauffeur a accepte la course.
 const RIDES_TO_DISPATCH = 'status.eq.pending,and(status.eq.dispatched,driver_id.is.null)';
 const RIDES_IN_PROGRESS = 'status.eq.accepted,and(status.eq.dispatched,driver_id.not.is.null)';
+// Jour de la course passe : elle quitte les listes en cours et reste dans l'Historique. Course en route : un jour de grace.
+function isPastRide(r) {
+  const end = new Date(r.scheduled_at ?? r.created_at).getTime() + (r.service_type === 'mise_a_disposition' ? (Number(r.duration_hours) || 0) * 3600e3 : 0);
+  const today = new Date().setHours(0, 0, 0, 0);
+  return end < today - (['en_route', 'on_site', 'on_board'].includes(r.ride_step) ? 86400e3 : 0);
+}
+const PAST_COLUMNS = 'scheduled_at, created_at, service_type, duration_hours, ride_step';
 function setCount(key, n) {
   const el = document.getElementById('count-' + key);
   if (el) { el.textContent = n; el.classList.toggle('zero', n === 0); }
@@ -2089,13 +2096,15 @@ async function renderCalendar() {
 }
 
 async function renderStats() {
-  const [{ count: chauffeurs }, { count: clients }, { count: pending }, { count: enCours }, { count: terminees }] = await Promise.all([
+  const [{ count: chauffeurs }, { count: clients }, { data: toDispatch }, { data: inProgress }, { count: terminees }] = await Promise.all([
     supabase.from('profiles').select('*', { count: 'exact', head: true }).eq('role', 'chauffeur'),
     supabase.from('profiles').select('*', { count: 'exact', head: true }).eq('role', 'client'),
-    supabase.from('rides').select('*', { count: 'exact', head: true }).or(RIDES_TO_DISPATCH),
-    supabase.from('rides').select('*', { count: 'exact', head: true }).or(RIDES_IN_PROGRESS),
+    supabase.from('rides').select(PAST_COLUMNS).or(RIDES_TO_DISPATCH),
+    supabase.from('rides').select(PAST_COLUMNS).or(RIDES_IN_PROGRESS),
     supabase.from('rides').select('*', { count: 'exact', head: true }).eq('status', 'completed'),
   ]);
+  const current = (rows) => (rows ?? []).filter((r) => !isPastRide(r)).length;
+  const pending = current(toDispatch), enCours = current(inProgress);
 
   // Chaque carte ouvre la page correspondante (data-goto).
   const stats = [
@@ -2733,11 +2742,12 @@ function routeHtml(ride) {
 }
 
 async function renderPending() {
-  const { data: rides } = await supabase
+  const { data } = await supabase
     .from('rides')
-    .select('id, pickup_address, dropoff_address, vehicle_category, payment_method, service_type, price, created_at, scheduled_at, stop_addresses, round_trip, client_note, status, dispatched_to')
+    .select('id, pickup_address, dropoff_address, vehicle_category, payment_method, service_type, price, created_at, scheduled_at, stop_addresses, round_trip, client_note, status, dispatched_to, duration_hours, ride_step')
     .or(RIDES_TO_DISPATCH)
     .order('created_at', { ascending: true });
+  const rides = (data ?? []).filter((r) => !isPastRide(r));
 
   setCount('pending', rides?.length ?? 0);
   const container = document.getElementById('pending-list');
@@ -2870,9 +2880,9 @@ const rideDriverId = (r) => r.driver_id || r.dispatched_to || null;
 async function renderActive() {
   const { data: rides } = await supabase
     .from('rides')
-    .select('id, pickup_address, dropoff_address, vehicle_category, status, service_type, price, driver_id, dispatched_to, extra_driver_ids, ride_step, surcharge_amount, stop_addresses, round_trip, tags, scheduled_at, created_at, tracking_token')
+    .select('id, pickup_address, dropoff_address, vehicle_category, status, service_type, price, driver_id, dispatched_to, extra_driver_ids, ride_step, surcharge_amount, stop_addresses, round_trip, tags, scheduled_at, created_at, tracking_token, duration_hours')
     .or(RIDES_IN_PROGRESS);
-  activeRides = rides ?? [];
+  activeRides = (rides ?? []).filter((r) => !isPastRide(r));
   setCount('active', activeRides.length);
   const ids = [...new Set(activeRides.flatMap((r) => [r.driver_id, r.dispatched_to, ...(r.extra_driver_ids ?? [])]).filter(Boolean))];
   if (ids.length) {
