@@ -705,7 +705,9 @@ async function requireStaff(req, res, next) {
 registerClients(app, requireStaff);
 registerNavettes(app, requireAdmin, BASE_URL);
 registerExport(app, requireAdmin);
-registerSaisieIA(app, requireAdmin, limit({ max: 15, windowMs: 60000, by: 'user' })); // chaque lecture est payante
+// Quota gratuit partage (environ 100 lectures par jour) : limite par personne.
+registerSaisieIA(app, '/admin/ai/parse-ride', requireAdmin, limit({ max: 15, windowMs: 60000, by: 'user' }));
+registerSaisieIA(app, '/driver/ai/parse-ride', requireRideCreator, limit({ max: 5, windowMs: 60000, by: 'user' }));
 registerAgendaTransport(app, requireSupabaseUser);
 registerAvisCourse(app, requireSupabaseUser);
 registerGoogleAgenda(app, requireAdmin);

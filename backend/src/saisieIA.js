@@ -1,5 +1,5 @@
-// Saisie IA : lit un message de reservation colle par l'admin et renvoie les champs du formulaire.
-// Rien n'est enregistre ici : l'admin relit et valide dans le back-office.
+// Saisie IA : lit un message de reservation colle (back-office ou appli chauffeur) et renvoie les champs du formulaire.
+// Rien n'est enregistre ici : la personne relit et valide.
 const MODEL = 'openai/gpt-oss-120b';
 const TEXT = { type: 'string' };
 const NUMBER = { type: 'number' };
@@ -90,8 +90,8 @@ async function readBooking(message, key, send = fetch) {
   return clean(JSON.parse(choice.message.content));
 }
 
-function registerSaisieIA(app, requireAdmin, rateLimit) {
-  app.post('/admin/ai/parse-ride', requireAdmin, rateLimit, async (req, res) => {
+function registerSaisieIA(app, path, guard, rateLimit) {
+  app.post(path, guard, rateLimit, async (req, res) => {
     const message = String(req.body?.text ?? '').trim();
     if (message.length < 10) return res.status(400).json({ error: 'Collez le message de reservation.' });
     if (message.length > 8000) return res.status(400).json({ error: 'Message trop long : gardez seulement la demande de reservation.' });
