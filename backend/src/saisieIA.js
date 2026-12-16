@@ -1,8 +1,6 @@
 // Saisie IA : lit un message de reservation colle par l'admin et renvoie les champs du formulaire.
 // Rien n'est enregistre ici : l'admin relit et valide dans le back-office.
-const Anthropic = require('@anthropic-ai/sdk');
-
-const MODEL = 'claude-opus-5-5';
+const MODEL = 'openai/gpt-oss-120b';
 const TEXT = { type: 'string' };
 const NUMBER = { type: 'number' };
 const pick = (...values) => ({ type: 'string', enum: values });
@@ -19,7 +17,7 @@ const PROPERTIES = {
 const SCHEMA = { type: 'object', properties: PROPERTIES, required: Object.keys(PROPERTIES), additionalProperties: false };
 
 const prompt = (today) => `Tu lis des demandes de reservation recues par une societe de VTC a Rennes et tu en extrais les champs.
-Nous sommes le ${today} (heure de Paris). Calcule les dates relatives (« demain », « vendredi ») a partir de ce jour.
+Nous sommes le ${today} (heure de Paris). Pour les dates relatives (« demain », « vendredi »), sers-toi du calendrier ci-dessous.
 
 Regles :
 - N'invente rien. Information absente : "" pour un texte, 0 pour un nombre.
@@ -57,19 +55,39 @@ function clean(r) {
   };
 }
 
-async function readBooking(client, message) {
-  const today = new Date().toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-  const response = await client.beta.messages.create({
-    model: MODEL,
-    max_tokens: 8000,
-    betas: ['server-side-fallback-2026-07-01'],
-    fallbacks: 'default', // un refus du filtre de securite est repris par un autre modele
-    output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } },
-    system: prompt(today),
-    messages: [{ role: 'user', content: `<message>\n${message}\n</message>` }],
+// Service gratuit Groq (console.groq.com) : environ 100 lectures par jour ; son contrat interdit l'entrainement sur nos donnees.
+const URL = 'https://api.groq.com/openai/v1/chat/completions';
+
+// Les 14 prochains jours sont donnes au modele : il n'a pas a calculer les dates relatives.
+function calendar(now = new Date()) {
+  return Array.from({ length: 14 }, (_, i) => {
+    const d = new Date(now.getTime() + i * 864e5);
+    return `${d.toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} = ${d.toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' })}`;
   });
-  if (response.stop_reason !== 'end_turn') throw new Error(`reponse incomplete (${response.stop_reason})`);
-  return clean(JSON.parse(response.content.find((b) => b.type === 'text').text));
+}
+
+async function readBooking(message, key, send = fetch) {
+  const days = calendar();
+  const response = await send(URL, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+    signal: AbortSignal.timeout(60000),
+    body: JSON.stringify({
+      model: MODEL,
+      reasoning_effort: 'low',
+      max_completion_tokens: 3000,
+      response_format: { type: 'json_schema', json_schema: { name: 'reservation', strict: true, schema: SCHEMA } },
+      messages: [
+        { role: 'system', content: `${prompt(days[0])}\nCalendrier :\n${days.join('\n')}` },
+        { role: 'user', content: `<message>\n${message}\n</message>` },
+      ],
+    }),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw Object.assign(new Error(data.error?.message || `HTTP ${response.status}`), { status: response.status });
+  const choice = data.choices?.[0];
+  if (choice?.finish_reason !== 'stop') throw new Error(`reponse incomplete (${choice?.finish_reason})`);
+  return clean(JSON.parse(choice.message.content));
 }
 
 function registerSaisieIA(app, requireAdmin, rateLimit) {
@@ -77,15 +95,16 @@ function registerSaisieIA(app, requireAdmin, rateLimit) {
     const message = String(req.body?.text ?? '').trim();
     if (message.length < 10) return res.status(400).json({ error: 'Collez le message de reservation.' });
     if (message.length > 8000) return res.status(400).json({ error: 'Message trop long : gardez seulement la demande de reservation.' });
-    if (!process.env.ANTHROPIC_API_KEY) return res.status(503).json({ error: "La saisie IA n'est pas encore activee : la cle ANTHROPIC_API_KEY manque sur le serveur." });
+    const key = process.env.GROQ_API_KEY;
+    if (!key) return res.status(503).json({ error: "La saisie IA n'est pas encore activee : la cle GROQ_API_KEY manque sur le serveur." });
     try {
-      res.json(await readBooking(new Anthropic({ timeout: 60000, maxRetries: 1 }), message));
+      res.json(await readBooking(message, key));
     } catch (e) {
       console.error('saisie IA', e.status ?? '', e.message);
-      const why = e instanceof Anthropic.AuthenticationError ? 'La cle IA est refusee : verifiez-la sur le serveur.'
-        : e instanceof Anthropic.RateLimitError ? 'Trop de demandes : reessayez dans une minute.'
-        : /credit balance/i.test(e.message) ? 'Plus de credit sur le compte IA.'
-        : "La lecture a echoue : reessayez, ou saisissez la reservation a la main.";
+      const why = e.status === 401 ? 'La cle IA est refusee : verifiez-la sur le serveur.'
+        : e.status === 429 ? 'Limite gratuite atteinte : reessayez dans une minute (ou demain).'
+        : e.status === 413 ? 'Message trop long : gardez seulement la demande de reservation.'
+        : 'La lecture a echoue : reessayez, ou saisissez la reservation a la main.';
       res.status(502).json({ error: why });
     }
   });
