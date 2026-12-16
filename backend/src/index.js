@@ -29,6 +29,7 @@ const transportOf = (pickupAddress, number) => {
   return normalizeTransport(type, type ? number : '');
 };
 const { registerAvisCourse } = require('./avisCourse');
+const { registerSaisieIA } = require('./saisieIA');
 const { registerGoogleAgenda, syncAll: syncGoogleAgenda, syncSoon: syncGoogleAgendaSoon } = require('./googleAgenda');
 const { buildRideMail } = require('./mailTemplate');
 const { renderAccueil } = require('./accueil');
@@ -704,6 +705,7 @@ async function requireStaff(req, res, next) {
 registerClients(app, requireStaff);
 registerNavettes(app, requireAdmin, BASE_URL);
 registerExport(app, requireAdmin);
+registerSaisieIA(app, requireAdmin, limit({ max: 15, windowMs: 60000, by: 'user' })); // chaque lecture est payante
 registerAgendaTransport(app, requireSupabaseUser);
 registerAvisCourse(app, requireSupabaseUser);
 registerGoogleAgenda(app, requireAdmin);

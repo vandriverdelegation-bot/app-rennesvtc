@@ -480,6 +480,7 @@
         <div class="nav-group">Pilotage</div>
         <a class="nav-link active" data-page="dashboard"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>Tableau de bord</span></a>
         <a class="nav-link" data-page="reservations"><svg viewBox="0 0 24 24"><rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4h6v3H9z"/><path d="M9 12h6M9 16h4"/></svg><span>Reservations</span><em class="nav-badge" id="nav-badge-resa" hidden>0</em></a>
+        <a class="nav-link" data-page="saisie-ia"><svg viewBox="0 0 24 24"><path d="M12 3l2 5.5L19.500 11 14 13l-2 5.500L10 13l-5.500-2L10 8.500z"/><path d="M18 16l1 2.500 2.500 1-2.500 1-1 2.500"/></svg><span>Saisie IA</span></a>
         <a class="nav-link" data-page="calendrier"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span>Calendrier</span></a>
         <a class="nav-link" data-page="carte"><svg viewBox="0 0 24 24"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/></svg><span>Carte interactive</span></a>
 
@@ -652,6 +653,17 @@
         </div>
       </div>
 
+      <div class="page" id="page-saisie-ia">
+        <h2>Saisie IA</h2>
+        <p style="color:var(--text-muted)">Collez une demande de reservation (e-mail, SMS, WhatsApp). L'IA remplit la fiche ; rien n'est cree tant que vous ne l'avez pas validee.</p>
+        <div class="card">
+          <textarea id="ai-text" rows="12" maxlength="8000" style="width:100%;resize:vertical" placeholder="Bonjour, pourriez-vous prendre M. Martin vendredi a 14h30 a la gare de Rennes..." aria-label="Message de reservation a lire"></textarea>
+          <button type="button" id="ai-read">Remplir la fiche</button>
+          <p id="ai-error" class="error"></p>
+          <p class="hint">Le message est transmis au service IA Claude (Anthropic) pour etre lu : ne collez que ce qui concerne la reservation.</p>
+        </div>
+      </div>
+
       <div class="page" id="page-reservation-web">
         <h2>Liens utiles</h2>
         <p style="color:var(--text-muted)">Reservation en ligne (sans telecharger l'application) et application Android a partager a vos clients.</p>
@@ -739,6 +751,11 @@
 
         <section class="resa-panel" data-resa-panel="create">
           <div class="resa-create">
+            <div id="new-ride-ai-review" class="inset" style="display:none" role="status">
+              <h3>Saisie IA : verifiez chaque champ avant de creer la reservation</h3>
+              <ul id="ai-review-list"></ul>
+              <details><summary>Message d'origine</summary><p id="ai-review-source" style="white-space:pre-wrap"></p></details>
+            </div>
             <div class="form-section">
               <div class="fs-head"><span class="fs-num">1</span><div><h3>Client</h3><p>Qui voyage, et comment le joindre.</p></div></div>
               <div class="form-grid cols-3">
@@ -1709,6 +1726,7 @@ function resetNewRideForm() {
   document.getElementById('new-ride-orderer-toggle').textContent = "+ Suivi au donneur d'ordre";
   document.getElementById('new-ride-price-hint').textContent = '';
   document.getElementById('new-ride-error').textContent = '';
+  document.getElementById('new-ride-ai-review').style.display = 'none';
   newRidePickup = null;
   newRideDropoff = null;
   newRidePriceManual = false;
@@ -1762,6 +1780,89 @@ function duplicateRide(r) {
   q('new-ride-date').scrollIntoView({ block: 'center' });
   q('new-ride-date').focus();
 }
+
+// ---------- Saisie IA : le message colle remplit « Creer une reservation » ; la creation reste manuelle. ----------
+async function findAddress(text) {
+  if (!text || text.length < 3) return null;
+  const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then((r) => r.json()).catch(() => ({}));
+  const first = (await post('/public/places/autocomplete', { input: text.slice(0, 200) })).suggestions?.[0];
+  if (!first) return null;
+  const location = await post('/public/places/details', { placeId: first.placeId });
+  return location.lat != null ? location : null;
+}
+
+function fillFromAI(r, pickup, dropoff, source) {
+  const q = (id) => document.getElementById(id);
+  const person = [r.client_firstname, r.client_lastname].filter(Boolean).join(' ');
+  duplicateRide({
+    client_name: person, client_phone: r.client_phone, client_email: r.client_email,
+    service_type: r.service_type, duration_hours: r.duration_hours || null, vehicle_category: r.vehicle_category,
+    pickup_address: pickup?.address ?? r.pickup, pickup_lat: pickup?.lat, pickup_lng: pickup?.lng,
+    dropoff_address: dropoff?.address ?? r.dropoff, dropoff_lat: dropoff?.lat, dropoff_lng: dropoff?.lng,
+    stop_addresses: r.stops, passenger_count: r.passengers || 1, luggage_count: r.luggage,
+    child_seats: r.child_seats, booster_seats: r.booster_seats, child_ages: r.child_ages,
+    payment_method: r.payment_method, price: r.price || null, driver_note: r.driver_note,
+  });
+  // Adresse non trouvee : le texte reste affiche, mais il faudra la choisir dans la liste.
+  if (!pickup) newRidePickup = null;
+  if (!dropoff) newRideDropoff = null;
+  q('new-ride-client-firstname').value = r.client_firstname;
+  q('new-ride-client-name').value = r.client_lastname;
+  q('new-ride-client-company').value = r.company;
+  q('new-ride-date').value = r.date;
+  q('new-ride-time').value = r.time;
+  if (r.return_date && r.service_type !== 'mise_a_disposition') {
+    q('new-ride-round-trip').checked = true;
+    q('new-ride-round-trip').dispatchEvent(new Event('change', { bubbles: true }));
+    q('new-ride-return-date').value = r.return_date;
+    q('new-ride-return-time').value = r.return_time;
+  }
+  if (q('new-ride-transport-row').style.display !== 'none') q('new-ride-transport-number').value = r.transport_number;
+
+  const warnings = [];
+  for (const [label, read, found] of [['Depart', r.pickup, pickup], ['Destination', r.dropoff, dropoff]]) {
+    if (found) warnings.push(`${label} : « ${read} » dans le message, « ${found.address} » retenu.`);
+    else warnings.push(read ? `${label} : a choisir dans la liste (« ${read} » dans le message).` : `${label} : rien trouve dans le message.`);
+  }
+  if (!r.date || !r.time) warnings.push('Date ou heure non trouvee : a saisir (sans elles, la course est consideree comme immediate).');
+  else if (new Date(`${r.date}T${r.time}`) < new Date()) warnings.push('La date lue est deja passee.');
+  if (!r.vehicle_category) warnings.push('Gamme de vehicule non precisee.');
+  if (!r.payment_method) warnings.push('Mode de reglement non precise.');
+  if (r.orderer) warnings.push(`Commande par : ${r.orderer}. Pour lui envoyer le suivi, ouvrez « Suivi au donneur d'ordre ».`);
+  if (r.transport_number && q('new-ride-transport-row').style.display === 'none') warnings.push(`Numero de vol ou de train lu : ${r.transport_number}.`);
+  warnings.push(...r.remarks);
+  q('ai-review-list').replaceChildren(...warnings.map((w) => Object.assign(document.createElement('li'), { textContent: w })));
+  q('ai-review-source').textContent = source;
+  q('new-ride-ai-review').style.display = '';
+  q('new-ride-created').textContent = '';
+  if (r.price) q('new-ride-price-hint').textContent = 'Prix lu dans le message : a verifier.';
+  else updateNewRidePrice();
+  q('new-ride-ai-review').scrollIntoView({ block: 'start' });
+}
+
+document.getElementById('ai-read').addEventListener('click', async (e) => {
+  const button = e.currentTarget;
+  const errorEl = document.getElementById('ai-error');
+  const source = document.getElementById('ai-text').value.trim();
+  errorEl.textContent = '';
+  if (source.length < 10) { errorEl.textContent = 'Collez le message de reservation.'; return; }
+  button.disabled = true;
+  button.textContent = 'Lecture en cours...';
+  try {
+    const { data: { session } } = await supabase.auth.getSession();
+    const res = await fetch('/admin/ai/parse-ride', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` }, body: JSON.stringify({ text: source }) });
+    const r = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(r.error || 'La lecture a echoue.');
+    const [pickup, dropoff] = await Promise.all([findAddress(r.pickup), findAddress(r.dropoff)]);
+    fillFromAI(r, pickup, dropoff, source);
+    document.getElementById('ai-text').value = '';
+  } catch (err) {
+    errorEl.textContent = err.message;
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Remplir la fiche';
+  }
+});
 
 const DAY_LABELS = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam'];
 
