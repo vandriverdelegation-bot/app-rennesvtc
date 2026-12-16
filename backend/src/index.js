@@ -680,7 +680,7 @@ async function requireRideCreator(req, res, next) {
   await requireSupabaseUser(req, res, async () => {
     const { data: profile } = await supabaseAdmin
       .from('profiles')
-      .select('role, can_create_rides, is_owner, vehicle_category, vehicle_categories')
+      .select('role, can_create_rides, can_edit_price, is_owner, vehicle_category, vehicle_categories')
       .eq('id', req.user.id)
       .single();
     if (profile?.role !== 'chauffeur' || !(profile.can_create_rides || profile.is_owner)) {
@@ -742,21 +742,45 @@ app.get('/driver/colleagues', requireDriver, async (req, res) => {
   );
 });
 
+// Champs saisis par un chauffeur : memes controles a la creation et a la modification.
+function driverRideFields(b) {
+  if (!b.clientName || !b.clientPhone || !b.pickup?.address || !b.dropoff?.address || b.price == null) return { error: 'Champs manquants' };
+  if (!['carte_a_bord', 'especes', 'compte'].includes(b.paymentMethod)) return { error: 'Mode de reglement invalide' };
+  const mad = b.serviceType === 'mise_a_disposition';
+  const hours = parseFloat(b.durationHours);
+  const transport = transportOf(b.pickup.address, b.transportNumber);
+  if (!transport.ok) return { error: transport.error };
+  if (mad && !(hours > 0)) return { error: 'Duree de mise a disposition invalide' };
+  return {
+    fields: {
+      client_name: b.clientName,
+      transport_type: transport.type,
+      transport_number: transport.number,
+      client_phone: b.clientPhone,
+      client_email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(b.clientEmail ?? '').trim()) ? b.clientEmail.trim() : null,
+      pickup_address: b.pickup.address, pickup_lat: b.pickup.lat, pickup_lng: b.pickup.lng,
+      dropoff_address: b.dropoff.address, dropoff_lat: b.dropoff.lat, dropoff_lng: b.dropoff.lng,
+      stop_addresses: b.stopAddresses ?? [],
+      scheduled_at: b.scheduledAt || null,
+      payment_method: b.paymentMethod,
+      service_type: mad ? 'mise_a_disposition' : 'trajet_simple',
+      duration_hours: mad ? hours : null,
+      price: b.price,
+      passenger_count: Math.max(1, parseInt(b.passengerCount, 10) || 1),
+      luggage_count: Math.max(0, parseInt(b.luggageCount, 10) || 0),
+      child_seats: Math.max(0, parseInt(b.childSeats, 10) || 0),
+      booster_seats: Math.max(0, parseInt(b.boosterSeats, 10) || 0),
+      child_ages: b.childAges?.trim() || null,
+    },
+  };
+}
+
 // Cree une reservation saisie par un chauffeur : pour lui-meme, pour un collegue
 // precis, ou dispatchee a tous les chauffeurs de sa gamme.
 app.post('/driver/rides', requireRideCreator, async (req, res) => {
   const b = req.body;
-  if (!b.clientName || !b.clientPhone || !b.pickup?.address || !b.dropoff?.address || b.price == null) {
-    return res.status(400).json({ error: 'Champs manquants' });
-  }
-  if (!['carte_a_bord', 'especes', 'compte'].includes(b.paymentMethod)) {
-    return res.status(400).json({ error: 'Mode de reglement invalide' });
-  }
-  const mad = b.serviceType === 'mise_a_disposition';
-  const hours = parseFloat(b.durationHours);
-  const transport = transportOf(b.pickup.address, b.transportNumber);
-  if (!transport.ok) return res.status(400).json({ error: transport.error });
-  if (mad && !(hours > 0)) return res.status(400).json({ error: 'Duree de mise a disposition invalide' });
+  const { fields, error: invalid } = driverRideFields(b);
+  if (invalid) return res.status(400).json({ error: invalid });
 
   const own = req.driverProfile.vehicle_categories ?? [req.driverProfile.vehicle_category];
   let category = own.includes(b.vehicleCategory) ? b.vehicleCategory : req.driverProfile.vehicle_category;
@@ -781,28 +805,12 @@ app.post('/driver/rides', requireRideCreator, async (req, res) => {
     .from('rides')
     .insert({
       client_id: null,
-      client_name: b.clientName,
-      transport_type: transport.type,
-      transport_number: transport.number,
-      client_phone: b.clientPhone,
-      client_email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(b.clientEmail ?? '').trim()) ? b.clientEmail.trim() : null,
-      pickup_address: b.pickup.address, pickup_lat: b.pickup.lat, pickup_lng: b.pickup.lng,
-      dropoff_address: b.dropoff.address, dropoff_lat: b.dropoff.lat, dropoff_lng: b.dropoff.lng,
-      stop_addresses: b.stopAddresses ?? [],
+      ...fields,
       round_trip: !!b.roundTrip,
       return_scheduled_at: b.roundTrip ? b.returnAt || null : null,
-      scheduled_at: b.scheduledAt || null,
       vehicle_category: category,
-      payment_method: b.paymentMethod,
-      service_type: mad ? 'mise_a_disposition' : 'trajet_simple',
-      duration_hours: mad ? hours : null,
-      price: b.price,
-      passenger_count: Math.max(1, parseInt(b.passengerCount, 10) || 1),
-      luggage_count: Math.max(0, parseInt(b.luggageCount, 10) || 0),
-      child_seats: Math.max(0, parseInt(b.childSeats, 10) || 0),
-      booster_seats: Math.max(0, parseInt(b.boosterSeats, 10) || 0),
-      child_ages: b.childAges?.trim() || null,
       created_by: 'chauffeur',
+      creator_id: req.user.id,
       ...assignment,
     })
     .select()
@@ -829,6 +837,60 @@ app.post('/driver/rides', requireRideCreator, async (req, res) => {
     await sendPush((targets ?? []).map((t) => t.push_token), 'Nouvelle course disponible', `${ride.pickup_address} -> ${ride.dropoff_address}`, { channelId: 'courses_v2' });
   }
   res.status(201).json({ ok: true, id: ride.id, status: ride.status });
+});
+
+// Reservations que ce chauffeur a saisies et qu'il peut encore modifier (course pas commencee).
+app.get('/driver/my-entries', requireRideCreator, async (req, res) => {
+  const { data: rides, error } = await supabaseAdmin
+    .from('rides')
+    .select('id, client_name, client_phone, client_email, pickup_address, pickup_lat, pickup_lng, dropoff_address, dropoff_lat, dropoff_lng, stop_addresses, scheduled_at, created_at, payment_method, service_type, duration_hours, price, passenger_count, luggage_count, child_seats, booster_seats, child_ages, transport_number, vehicle_category, status, ride_step, driver_id, leg')
+    .eq('creator_id', req.user.id)
+    .in('status', ['pending', 'dispatched', 'accepted'])
+    .eq('ride_step', 'not_started')
+    .or(`scheduled_at.is.null,scheduled_at.gte.${new Date(Date.now() - 36 * 3600000).toISOString()}`) // les dates passees ne s'accumulent pas
+    .order('scheduled_at', { ascending: true, nullsFirst: true })
+    .limit(100);
+  if (error) return res.status(500).json({ error: error.message });
+  const ids = [...new Set(rides.map((r) => r.driver_id).filter(Boolean))];
+  const { data: people } = ids.length ? await supabaseAdmin.from('profiles').select('id, full_name').in('id', ids) : { data: [] };
+  const names = Object.fromEntries((people ?? []).map((p) => [p.id, p.full_name]));
+  res.json(rides.map((r) => ({ ...r, driver_name: names[r.driver_id] ?? null })));
+});
+
+// Modification par le chauffeur qui a saisi la reservation. La gamme, l'attribution et l'aller-retour ne changent pas ici.
+app.patch('/driver/rides/:rideId', requireRideCreator, async (req, res) => {
+  const { data: ride } = await supabaseAdmin.from('rides').select('*').eq('id', req.params.rideId).maybeSingle();
+  if (!ride || ride.creator_id !== req.user.id) return res.status(403).json({ error: 'Vous ne pouvez modifier que les reservations que vous avez saisies.' });
+  if (!['pending', 'dispatched', 'accepted'].includes(ride.status) || ride.ride_step !== 'not_started') return res.status(409).json({ error: 'Cette course est commencee ou terminee : elle ne peut plus etre modifiee.' });
+  const { fields, error: invalid } = driverRideFields(req.body);
+  if (invalid) return res.status(400).json({ error: invalid });
+
+  // Sans le droit de modifier le tarif, un nouveau prix doit etre celui que calcule le serveur.
+  const canEditPrice = req.driverProfile.can_edit_price || req.driverProfile.is_owner;
+  if (!canEditPrice && Number(fields.price) !== Number(ride.price)) {
+    try {
+      const expected = await expectedPrice({ ...ride, ...fields });
+      if (expected != null) fields.price = expected;
+    } catch (e) {
+      console.error('modification chauffeur, prix :', e.message);
+      return res.status(502).json({ error: 'Prix impossible a verifier pour le moment, reessayez.' });
+    }
+  }
+  // Nouvel horaire : le rappel avant la course doit repartir.
+  if (new Date(fields.scheduled_at ?? 0).getTime() !== new Date(ride.scheduled_at ?? 0).getTime()) fields.reminder_sent_at = null;
+
+  const { data: saved, error } = await supabaseAdmin.from('rides').update(fields).eq('id', ride.id).eq('ride_step', 'not_started').in('status', ['pending', 'dispatched', 'accepted']).select('id');
+  if (error) return res.status(400).json({ error: error.message });
+  if (!saved.length) return res.status(409).json({ error: 'La course vient de changer : rechargez puis recommencez.' });
+
+  const others = [ride.driver_id, ...(ride.extra_driver_ids ?? [])].filter((id) => id && id !== req.user.id);
+  if (others.length) {
+    const { data: drivers } = await supabaseAdmin.from('profiles').select('push_token').in('id', others);
+    await sendPush((drivers ?? []).map((d) => d.push_token), 'Course modifiee', `${fields.pickup_address} -> ${fields.dropoff_address}`, { channelId: 'courses_v2' });
+  }
+  saveClient(fields.client_name, fields.client_phone, fields.client_email).catch(() => {});
+  syncGoogleAgendaSoon();
+  res.json({ ok: true, price: fields.price });
 });
 
 // Chauffeurs a prevenir pour une course en dispatch (ceux qui l'ont refusee en sont exclus).
@@ -1446,7 +1508,8 @@ app.post('/public/route', googleLimit, async (req, res) => {
   const ok = (p) => p && Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lng));
   if (!ok(origin) || !ok(destination)) return res.status(400).json({ error: 'Points de depart et d arrivee requis' });
   try {
-    const stops = (Array.isArray(waypoints) ? waypoints : []).filter(ok).map((p) => ({ lat: Number(p.lat), lng: Number(p.lng) }));
+    // Arret d'une course deja enregistree : seule l'adresse est connue.
+    const stops = (Array.isArray(waypoints) ? waypoints : []).filter((p) => ok(p) || (typeof p === 'string' && p.length <= 250)).map((p) => (typeof p === 'string' ? p : { lat: Number(p.lat), lng: Number(p.lng) }));
     res.json(await getRouteServer({ lat: Number(origin.lat), lng: Number(origin.lng) }, { lat: Number(destination.lat), lng: Number(destination.lng) }, stops));
   } catch (e) {
     res.status(502).json({ error: e.message });
